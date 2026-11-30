@@ -250,12 +250,19 @@ interface ArmedBattery {
 
 function missileBattery(bases: number, known: readonly string[] = []): DesignStats {
   const laser = COMPONENTS.find((entry) => entry.techId === "physics-laser-cannon" && entry.kind === "weapon") ?? null
+  const fusion = COMPONENTS.find((entry) => entry.techId === "physics-fusion-beam" && entry.kind === "weapon") ?? null
   const wantLaser = laser != null && laser.techId != null && known.includes(laser.techId)
+  const wantFusion = fusion != null && fusion.techId != null && known.includes(fusion.techId)
   const parts = [
     { slot: "gun", componentId: "nuclear-missile" },
-    ...(wantLaser && laser ? [{ slot: "beam", componentId: laser.id }] : [])
+    ...(wantLaser && laser ? [{ slot: "beam", componentId: laser.id }] : []),
+    ...(wantFusion && fusion ? [{ slot: "beam-b", componentId: fusion.id }] : [])
   ]
-  const techs = ["chemistry-nuclear-missile", ...(wantLaser && laser?.techId ? [laser.techId] : [])]
+  const techs = [
+    "chemistry-nuclear-missile",
+    ...(wantLaser && laser?.techId ? [laser.techId] : []),
+    ...(wantFusion && fusion?.techId ? [fusion.techId] : [])
+  ]
   let design = deriveDesign({ id: "battery", name: "Missile Base", hullId: "frigate", parts }, techs)
   if (!design.valid) {
     design = deriveDesign(
@@ -265,10 +272,16 @@ function missileBattery(bases: number, known: readonly string[] = []): DesignSta
   }
   const laserId = laser && design.weapons.some((weapon) => weapon.componentId === laser.id) ? laser.id : null
   const laserProfile = laser?.weapon ? { ...laser.weapon } : null
+  const fusionId = fusion && design.weapons.some((weapon) => weapon.componentId === fusion.id) ? fusion.id : null
+  const fusionProfile = fusion?.weapon ? { ...fusion.weapon } : null
   cover(design, 20)
   if (laserId && laserProfile) {
     const mounted = design.weapons.find((weapon) => weapon.componentId === laserId)
     if (mounted) mounted.profile = laserProfile
+  }
+  if (fusionId && fusionProfile) {
+    const mounted = design.weapons.find((weapon) => weapon.componentId === fusionId)
+    if (mounted) mounted.profile = fusionProfile
   }
   design.structure = 48 * bases
   return design

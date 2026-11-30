@@ -1,4 +1,6 @@
 import type { ColonyEconomy } from "./domain"
+import { relationBetween } from "./diplomacy/relations"
+import { SURVEY_PADDING, YARD_PADDING, inRange } from "./space"
 import type { UniverseState } from "./types"
 
 function bodyOf(state: UniverseState, colony: ColonyEconomy) {
@@ -43,6 +45,31 @@ export function coloniesOwnedBy(state: UniverseState, empireId: string): string[
     }
   }
   return ids
+}
+
+export type ColonyChoice =
+  | { kind: "queue"; name: string; system: string; habitat: string; battery: string }
+  | { kind: "system"; name: string; system: string }
+  | { kind: "attack"; name: string; system: string; habitat: string; battery: string; bombard: boolean; setDown: boolean }
+  | { kind: "peace"; name: string; system: string; habitat: string; battery: string; owner: string }
+
+/** What choosing this colony can open. Out of system, the name and the system only. */
+export function colonyChoice(state: UniverseState, colony: ColonyEconomy): ColonyChoice {
+  const facts = describeColony(state, colony)
+  if (colony.systemId !== state.currentSystemId) return { kind: "system", name: facts.name, system: facts.where }
+  const detail = { name: facts.name, system: facts.where, habitat: facts.habitat, battery: facts.battery }
+  const player = state.empires.find((empire) => empire.isPlayer)
+  if (player && colony.ownerId === player.id) return { kind: "queue", ...detail }
+  const owner = state.empires.find((empire) => empire.id === colony.ownerId)?.name ?? colony.ownerId
+  const outbound = relationBetween(state.relations, "player", colony.ownerId)
+  const inbound = relationBetween(state.relations, colony.ownerId, "player")
+  const war = outbound?.stance === "war" || inbound?.stance === "war"
+  const body = state.bodies.find((entry) => entry.id === colony.bodyId)
+  const survey = !!body && inRange(state, body, SURVEY_PADDING)
+  const yard = !!body && inRange(state, body, YARD_PADDING)
+  const bombard = war && state.tutorialDone && state.view === "helm" && (survey || yard)
+  if (bombard || (war && yard)) return { kind: "attack", ...detail, bombard, setDown: yard }
+  return { kind: "peace", ...detail, owner }
 }
 
 /** Name, system, habitat, and battery for the colonies that record names as owner. */

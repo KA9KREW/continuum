@@ -6,11 +6,11 @@ import { COMPONENTS } from "../sim/content/components"
 import { HULLS, hullById } from "../sim/content/hulls"
 import { SPECIALS } from "../sim/content/races"
 import { techById, techsInField } from "../sim/content/techs"
-import { TECH_FIELDS, type ResearchState, type ShipDesignDraft } from "../sim/domain"
+import { TECH_FIELDS, type ColonyEconomy, type ResearchState, type ShipDesignDraft } from "../sim/domain"
 import { normalizeAllocation } from "../sim/colony/economy"
 import { relationBetween } from "../sim/diplomacy/relations"
 import { deriveDesign } from "../sim/ships/design"
-import { ownedColonyLines } from "../sim/chart"
+import { colonyChoice, type ColonyChoice } from "../sim/chart"
 import { bodyPosition, distance, gatesFor, playerShip } from "../sim/space"
 import type { UniverseState } from "../sim/types"
 
@@ -246,6 +246,30 @@ function trainingMark(research: ResearchState): string {
   return ` · ${esc(tech.field)} · ${esc(tech.name)}${percent}`
 }
 
+function choiceRow(state: UniverseState, colony: ColonyEconomy): string {
+  const choice: ColonyChoice = colonyChoice(state, colony)
+  if (choice.kind === "system") return `<li>${esc(choice.name)} · ${esc(choice.system)}</li>`
+  const detail = `${choice.name} · ${choice.system} · habitat ${choice.habitat} · ${choice.battery}`
+  if (choice.kind === "queue") return `<li>${esc(detail)} <button data-action="standings-queue:${colony.id}" type="button">Queue</button></li>`
+  if (choice.kind === "attack") {
+    const bombard = choice.bombard ? `<button data-action="standings-bombard:${colony.id}" type="button">Bombard</button>` : ""
+    const yard = choice.setDown ? `<button data-action="standings-yard:${colony.id}" type="button">Set down</button>` : ""
+    return `<li>${esc(detail)} ${bombard}${yard}</li>`
+  }
+  return `<li>${esc(detail)} · ${esc(choice.owner)}</li>`
+}
+
+function colonyRows(state: UniverseState, empireId: string): string {
+  const rows: string[] = []
+  for (const empire of state.empires) {
+    for (const colony of empire.colonies) {
+      if (colony.ownerId !== empireId) continue
+      rows.push(choiceRow(state, colony))
+    }
+  }
+  return rows.join("") || "<li>No colonies</li>"
+}
+
 function standingsPage(state: UniverseState, picked: string | null): string {
   const player = state.empires.find((empire) => empire.isPlayer)
   const yours = player?.colonies.map((colony) => colonyName(state, colony)).join(", ") || "none"
@@ -261,9 +285,7 @@ function standingsPage(state: UniverseState, picked: string | null): string {
         .map((next) => `<button data-action="stance:${empire.id}:${next}" type="button" class="${stance === next ? "is-on" : ""}">${next}</button>`)
         .join("")
       const chosen = picked === empire.id
-      const holdings = chosen
-        ? `<ul>${ownedColonyLines(state, empire.id).map((line) => `<li>${esc(line)}</li>`).join("") || "<li>No colonies</li>"}</ul>`
-        : ""
+      const holdings = chosen ? `<ul>${colonyRows(state, empire.id)}</ul>` : ""
       return `<article class="swatch"><h3><button data-action="standings-pick:${empire.id}" type="button" class="${chosen ? "is-on" : ""}">${esc(empire.name)}</button></h3><p>${esc(empire.personality)} · ${stance} · ${score}${held ? ` · holds ${esc(held)}` : ""}${studied ? ` · knows ${esc(studied)}` : ""}${trainingMark(empire.research)}</p>${holdings}<div class="actions">${choices}</div></article>`
     })
     .join("")
@@ -271,6 +293,7 @@ function standingsPage(state: UniverseState, picked: string | null): string {
     <div class="kicker">Standings</div>
     <h2>Other empires</h2>
     <p>You hold ${esc(yours)}. Stance and score come from the diplomacy rules. A choice here is an order, not a wish.</p>
+    <ul>${player ? colonyRows(state, player.id) : ""}</ul>
     <div class="chart-grid">${rows}</div>
     <button data-action="desk:close" type="button">Close</button>`
 }

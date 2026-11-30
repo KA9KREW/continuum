@@ -1,4 +1,5 @@
 import { bootArchive, parseArchive, takeArchive } from "../sim/archive"
+import { colonyChoice } from "../sim/chart"
 import { advanceProduction } from "../sim/away"
 import { BUILDINGS } from "../sim/content/buildings"
 import { POINT_FRIGATE } from "../sim/content/examples"
@@ -170,6 +171,10 @@ export class Session {
       if (this.desk !== "standings") return
       const id = action.slice("standings-pick:".length)
       this.standingsPick = this.standingsPick === id ? null : id
+      return
+    }
+    if (action.startsWith("standings-queue:") || action.startsWith("standings-bombard:") || action.startsWith("standings-yard:")) {
+      this.chooseColony(action)
       return
     }
     if (this.state && action.startsWith("fit-")) {
@@ -389,6 +394,31 @@ export class Session {
     this.custom = { ...this.custom, specials: has ? this.custom.specials.filter((entry) => entry !== id) : [...this.custom.specials, id] }
     this.useCustom = false
     this.paintMenu()
+  }
+
+  private chooseColony(action: string): void {
+    const state = this.state
+    if (!state || this.desk !== "standings") return
+    const id = action.slice(action.indexOf(":") + 1)
+    const colony = state.empires.flatMap((empire) => empire.colonies).find((entry) => entry.id === id)
+    if (!colony) return
+    const choice = colonyChoice(state, colony)
+    if (action.startsWith("standings-queue:")) {
+      if (choice.kind !== "queue") return
+      const player = state.empires.find((empire) => empire.isPlayer)
+      const held = player?.colonies.find((entry) => entry.id === colony.id)
+      if (!held) return
+      state.selectedId = held.bodyId
+      this.standingsPick = null
+      this.desk = "colony"
+      return
+    }
+    if (choice.kind !== "attack") return
+    state.selectedId = colony.bodyId
+    this.standingsPick = null
+    this.desk = null
+    if (action.startsWith("standings-bombard:") && choice.bombard) this.pending.bombard = true
+    else if (action.startsWith("standings-yard:") && choice.setDown) this.pending.toggleYard = true
   }
 
   private openDesk(tab: string): void {

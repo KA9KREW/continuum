@@ -443,9 +443,11 @@ function beltPirates(state: UniverseState): ShipState[] {
   return state.ships.filter((ship) => ship.faction === "pirate" && ship.hp > 0 && !isFleetShip(ship.id))
 }
 
-function ensureBeltBattle(state: UniverseState, pirates: readonly ShipState[]): BattleState {
+function ensureBeltBattle(state: UniverseState, pirates: readonly ShipState[], mates: readonly Mate[]): BattleState {
   const existing = fights.get(state)
-  const wanted = [state.playerShipId, ...pirates.map((ship) => ship.id)].sort()
+  const lost = existing?.fleetId === BELT_FIGHT ? existing.lostMates : []
+  const mateIds = mates.filter((mate) => !lost.includes(mate.id)).map((mate) => mate.id)
+  const wanted = [state.playerShipId, ...pirates.map((ship) => ship.id), ...mateIds].sort()
   const aliveIds = (existing?.battle.ships.filter((ship) => ship.alive).map((ship) => ship.id) ?? []).sort()
   const same =
     existing?.fleetId === BELT_FIGHT &&
@@ -477,10 +479,25 @@ function ensureBeltBattle(state: UniverseState, pirates: readonly ShipState[]): 
       design: cutter,
       shipAttack: 1,
       shipDefense: 1
-    }))
+    })),
+    ...state.ships.filter((ship) => mateIds.includes(ship.id)).map((ship) => {
+      const mate = mates.find((entry) => entry.id === ship.id)
+      const built = builtDesign(state, mate?.designId ?? ship.hull)
+      return {
+        id: ship.id,
+        name: ship.name,
+        empireId: "player",
+        x: ship.x,
+        z: ship.z,
+        heading: ship.heading,
+        design: built.design,
+        shipAttack: state.race.shipAttack,
+        shipDefense: state.race.shipDefense
+      }
+    })
   ])
   for (const battleShip of battle.ships) {
-    const world = battleShip.id === player.id ? player : pirates.find((ship) => ship.id === battleShip.id)
+    const world = battleShip.id === player.id ? player : state.ships.find((ship) => ship.id === battleShip.id)
     if (world) adopt(battleShip, world)
   }
   fights.set(state, {
@@ -488,8 +505,8 @@ function ensureBeltBattle(state: UniverseState, pirates: readonly ShipState[]): 
     battle,
     killed: [],
     announced: false,
-    mates: [],
-    lostMates: [],
+    mates: [...mates],
+    lostMates: [...lost],
     batteryDown: false
   })
   return battle
@@ -502,7 +519,9 @@ function stepBelt(state: UniverseState, dt: number, playerFiring: boolean): void
     if (fights.get(state)?.fleetId === BELT_FIGHT) endFight(state)
     return
   }
-  const battle = ensureBeltBattle(state, pirates)
+  const beltFight = fights.get(state)?.fleetId === BELT_FIGHT ? fights.get(state) : undefined
+  const mates = ensureFollowing(state, beltFight)
+  const battle = ensureBeltBattle(state, pirates, mates)
   battle.shieldPlayer = playerShielded(state)
   const player = playerShip(state)
   const pose = { x: player.x, z: player.z, heading: player.heading }
@@ -544,7 +563,23 @@ function stepBelt(state: UniverseState, dt: number, playerFiring: boolean): void
     pirate.armor = Math.max(0, battleShip.armor)
     if (!battleShip.alive) dead.push(pirate.id)
   }
+  const current = fights.get(state)
+  for (const battleShip of battle.ships) {
+    if (!battleShip.id.startsWith("mate-")) continue
+    const world = state.ships.find((ship) => ship.id === battleShip.id)
+    if (world) {
+      world.hp = Math.max(0, battleShip.structure)
+      world.shield = Math.max(0, battleShip.shield)
+      world.armor = Math.max(0, battleShip.armor)
+    }
+    if (!battleShip.alive && current && !current.lostMates.includes(battleShip.id)) {
+      current.lostMates.push(battleShip.id)
+      const mate = current.mates.find((entry) => entry.id === battleShip.id)
+      if (mate) removeHull(state, mate.fleetId, mate.designId)
+    }
+  }
   if (dead.length > 0) state.ships = state.ships.filter((ship) => !dead.includes(ship.id))
+  state.ships = state.ships.filter((ship) => !ship.id.startsWith("mate-") || ship.hp > 0)
   if (battle.outcome || dead.length === pirates.length) endFight(state)
 }
 

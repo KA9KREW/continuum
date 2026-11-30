@@ -1,5 +1,5 @@
 import { runProduction } from "./away"
-import { stepHold, stepPatrol } from "./orders"
+import { integrate, stepOrder } from "./orders"
 import { playerShielded } from "./raid"
 import { isColonySite } from "./catalog"
 import { BELT_CUTTER } from "./content/examples"
@@ -32,11 +32,6 @@ function pushLog(state: UniverseState, text: string): void {
   if (state.log.length > 4) state.log.length = 4
 }
 
-function integrate(ship: ShipState, dt: number): void {
-  ship.x += Math.sin(ship.heading) * ship.speed * dt
-  ship.z += Math.cos(ship.heading) * ship.speed * dt
-}
-
 function steerToward(ship: ShipState, x: number, z: number, dt: number, stopAt: number): void {
   const dx = x - ship.x
   const dz = z - ship.z
@@ -51,35 +46,6 @@ function steerToward(ship: ShipState, x: number, z: number, dt: number, stopAt: 
   const accel = targetSpeed > ship.speed ? 10 : 16
   if (ship.speed < targetSpeed) ship.speed = Math.min(targetSpeed, ship.speed + accel * dt)
   else ship.speed = Math.max(targetSpeed, ship.speed - accel * dt)
-}
-
-function autopilot(state: UniverseState, ship: ShipState, dt: number): void {
-  if (ship.standing === "hold") {
-    stepHold(ship, dt)
-    return
-  }
-  if (ship.standing === "patrol") {
-    stepPatrol(ship, dt)
-    return
-  }
-  const home = homeBody(state)
-  let target = home
-  let bestMinerals = home.surveyed ? home.minerals : -1
-  for (const body of state.bodies) {
-    if (!body.surveyed) continue
-    if (!isColonySite(body.kind) && body.kind !== "asteroid-belt") continue
-    if (body.minerals > bestMinerals) {
-      bestMinerals = body.minerals
-      target = body
-    }
-  }
-  if (state.tutorialDone) {
-    const selected = findBody(state, state.selectedId)
-    if (selected?.surveyed && (isColonySite(selected.kind) || selected.kind === "asteroid-belt")) target = selected
-  }
-  const position = bodyPosition(target, state.universeSeconds)
-  steerToward(ship, position.x, position.z, dt, target.radius + 14)
-  integrate(ship, dt)
 }
 
 function keepOffSurfaces(state: UniverseState, ship: ShipState): void {
@@ -506,7 +472,8 @@ export function tick(state: UniverseState, dt: number, intent: Intent): void {
       else ship.speed = Math.max(0, ship.speed + intent.thrust * 36 * step)
       integrate(ship, step)
     } else {
-      autopilot(state, ship, step)
+      if (state.tutorialDone && ship.hull === "scout") ship.standing = playerShip(state).standing
+      stepOrder(state, ship, step)
     }
     keepOffSurfaces(state, ship)
   }

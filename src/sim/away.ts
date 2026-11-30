@@ -5,7 +5,7 @@ import { techById } from "./content/techs"
 import { stepColony } from "./colony/economy"
 import { TECH_FIELDS, type Empire } from "./domain"
 import { stepEmpires, yardEmpire } from "./empire/strategic"
-import { stepHold, stepPatrol } from "./orders"
+import { stepHold, stepOrder, stepPatrol } from "./orders"
 import { playerShip } from "./space"
 import { deriveDesign } from "./ships/design"
 import type { UniverseState } from "./types"
@@ -109,6 +109,7 @@ export function advanceProduction(state: UniverseState, seconds: number): number
     const step = Math.min(SLICE_SECONDS, left)
     runProduction(state, step)
     keepAwayOrder(state, step)
+    keepScoutOrder(state, step)
     left -= step
   }
   if (total >= 1) pushLog(state, "Colonies and research kept working while the seat was empty.")
@@ -128,6 +129,15 @@ function keepAwayOrder(state: UniverseState, step: number): void {
   const ship = playerShip(state)
   if (ship.standing === "hold") stepHold(ship, step)
   else if (ship.standing === "patrol") stepPatrol(ship, step, committedPatrolSpeed(state))
+}
+
+/** The launched scout keeps the helm order, including Mine. No scout is spawned here. */
+function keepScoutOrder(state: UniverseState, step: number): void {
+  if (!state.tutorialDone || step <= 0) return
+  const scout = state.ships.find((ship) => ship.hull === "scout" && ship.id === `scout-${state.currentSystemId}`)
+  if (!scout) return
+  scout.standing = playerShip(state).standing
+  stepOrder(state, scout, step)
 }
 
 export function formatDuration(seconds: number): string {

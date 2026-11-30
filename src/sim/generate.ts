@@ -115,6 +115,9 @@ export function createUniverse(seed: string, commander: string, withTutorial: bo
     makeSystem("coreward", starName(rng), pick(rng, WILD_STARS), rng, false),
     makeSystem("rimward", starName(rng), "neutron", rng, false)
   ]
+  for (let arm = 1; arm <= 8; arm++) {
+    catalog.push(makeSystem(`arm-${arm}`, starName(rng), pick(rng, WILD_STARS), rng, false))
+  }
   const homeWorld = home.bodies.find((entry) => entry.id === "home")!
   const neighbor = home.bodies.find((entry) => entry.id === "neighbor")!
   const homeAt = bodyPosition(homeWorld, 0)

@@ -231,12 +231,13 @@ export function stepPadRaid(state: UniverseState, step: number): void {
   const aheadZ = state.yardZ + Math.cos(heading) * 8
   const garrison = body.colony.garrison
   const quiet = playerShielded(state)
+  const holding = playerShip(state).standing === "hold"
   const attacker = pawn("trooper", "Trooper", "player", state.yardX, state.yardZ, heading, trooper.hp)
-  if (!quiet && garrison > 0) {
+  if (!quiet && !holding && garrison > 0) {
     const defender = pawn("garrison", "Garrison", "pirate", aheadX, aheadZ, heading + Math.PI, garrison * 4)
     resolveShot(attacker, defender, gun, state.race.shipAttack, 1)
     body.colony.garrison = Math.max(0, Math.ceil(defender.hp / 4))
-  } else if (!quiet) {
+  } else if (!quiet && !holding) {
     const defender = pawn("habitat", body.name, "pirate", aheadX, aheadZ, heading + Math.PI, body.colony.habitatHp)
     resolveShot(attacker, defender, gun, state.race.shipAttack, 1)
     body.colony.habitatHp = Math.max(0, defender.hp)

@@ -9,7 +9,6 @@ import { SURVEY_PADDING, YARD_PADDING, inRange, playerShip } from "../space"
 import type { BodyState, ColonyState, ShipState, UniverseState } from "../types"
 import type { BattleShip, BattleState, DesignStats } from "../domain"
 import { foundOutpost } from "../empire/generate"
-import { yardEmpire } from "../empire/strategic"
 import { playerShielded } from "../raid"
 import { createBattle, stepBattle } from "./battle"
 import { combatHull } from "./volley"
@@ -294,18 +293,21 @@ function homeBattery(state: UniverseState): ArmedBattery | null {
   return { name: "Garrison", design, empireId: "player" }
 }
 
-/** The warlord's finished missile base, only while the fight is in that home system. */
-function yardBattery(state: UniverseState): ArmedBattery | null {
-  const yard = yardEmpire(state.empires)
-  const colony = yard?.colonies[0]
-  if (!yard || !colony || colony.systemId !== state.currentSystemId) return null
-  const bases = colony.buildings.find((entry) => entry.id === "missile-base")?.count ?? 0
-  if (bases <= 0) return null
-  return { name: "Missile Base", design: missileBattery(bases, yard.research.known), empireId: yard.id }
+/** A finished missile base on a CPU colony in this system. An unfinished base does not fire. */
+function cpuBattery(state: UniverseState): ArmedBattery | null {
+  for (const empire of state.empires) {
+    if (empire.isPlayer) continue
+    const colony = empire.colonies.find((entry) => entry.systemId === state.currentSystemId)
+    if (!colony) continue
+    const bases = colony.buildings.find((entry) => entry.id === "missile-base")?.count ?? 0
+    if (bases <= 0) continue
+    return { name: "Missile Base", design: missileBattery(bases, empire.research.known), empireId: empire.id }
+  }
+  return null
 }
 
 function fightBattery(state: UniverseState): ArmedBattery | null {
-  return homeBattery(state) ?? yardBattery(state)
+  return homeBattery(state) ?? cpuBattery(state)
 }
 
 function ensureBattle(state: UniverseState, empire: Empire, fleet: Fleet, design: DesignStats, killed: readonly string[], mates: readonly Mate[]): BattleState {

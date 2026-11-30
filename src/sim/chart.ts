@@ -53,6 +53,13 @@ export function helmOpenSiteLine(state: UniverseState): string {
   return `${state.systemName} · ${helmUnsettledSites(state).length} open colony sites`
 }
 
+/** Select a body in the current system. The target card already reads this id. */
+export function selectHelmBody(state: UniverseState, id: string): boolean {
+  if (!state.bodies.some((body) => body.id === id)) return false
+  state.selectedId = id
+  return true
+}
+
 /** Unsettled colony sites in the current system, with distance from the ship. */
 export function helmUnsettledSites(state: UniverseState): { id: string; name: string; kind: string; distance: number }[] {
   const ship = playerShip(state)

@@ -174,7 +174,8 @@ function mapPage(state: UniverseState): string {
     .map((body) => {
       const at = bodyPosition(body, state.universeSeconds)
       const gap = distance(ship.x, ship.z, at.x, at.z)
-      return `<li>${esc(body.name)} · ${BODY_LABEL[body.kind]} · ${gap.toFixed(0)}</li>`
+      const on = state.selectedId === body.id ? "is-on" : ""
+      return `<li><button data-action="overview-body:${body.id}" type="button" class="${on}">${esc(body.name)} · ${BODY_LABEL[body.kind]} · ${gap.toFixed(0)}</button></li>`
     })
     .join("")
   const open = helmUnsettledSites(state)

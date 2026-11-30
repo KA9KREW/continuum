@@ -110,6 +110,7 @@ export function advanceProduction(state: UniverseState, seconds: number): number
     runProduction(state, step)
     keepAwayOrder(state, step)
     keepScoutOrder(state, step)
+    if (state.tutorialDone) accrueSurfaceIndustry(state, step)
     left -= step
   }
   if (total >= 1) pushLog(state, "Colonies and research kept working while the seat was empty.")
@@ -129,6 +130,18 @@ function keepAwayOrder(state: UniverseState, step: number): void {
   const ship = playerShip(state)
   if (ship.standing === "hold") stepHold(ship, step)
   else if (ship.standing === "patrol") stepPatrol(ship, step, committedPatrolSpeed(state))
+}
+
+/** The industry rate on the colony card. Scout and Found colony spend this same number. */
+export function accrueSurfaceIndustry(state: UniverseState, step: number): void {
+  if (step <= 0) return
+  for (const system of state.catalog) {
+    for (const body of system.bodies) {
+      const colony = body.colony
+      if (!colony) continue
+      colony.industry += (colony.ratePerMinute / 60) * step
+    }
+  }
 }
 
 /** The launched scout keeps the helm order, including Mine. No scout is spawned here. */

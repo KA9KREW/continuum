@@ -1,4 +1,4 @@
-import { runProduction } from "./away"
+import { accrueSurfaceIndustry, runProduction } from "./away"
 import { integrate, stepOrder } from "./orders"
 import { playerShielded } from "./raid"
 import { isColonySite } from "./catalog"
@@ -338,11 +338,11 @@ function pirateThink(state: UniverseState, pirate: ShipState, dt: number): void 
 
 /** Colony ways on every world. The player ship stays where it is. */
 function growSurfaceColonies(state: UniverseState, step: number): void {
+  accrueSurfaceIndustry(state, step)
   for (const system of state.catalog) {
     for (const body of system.bodies) {
       const colony = body.colony
       if (!colony) continue
-      colony.industry += (colony.ratePerMinute / 60) * step
       if (!colony.build) continue
       colony.build.progress += step
       if (colony.build.progress < colony.build.time) continue

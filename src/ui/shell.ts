@@ -11,6 +11,7 @@ import {
   siteLine
 } from "../sim/catalog"
 import { canBombard } from "../sim/combat/encounter"
+import { GARRISON_COST } from "../sim/colony/garrison"
 import { COLONY_COST, SCOUT_COST, YARD_PADDING, findBody, formatClock, gatesFor, homeBody, inRange, playerShip } from "../sim/space"
 import { ATTRIBUTE_KEYS, PRESET_RACES, RACE_BUDGET, SPECIALS, compileRace, raceCost } from "../sim/content/races"
 import type { RaceDraft } from "../sim/content/races"
@@ -252,6 +253,7 @@ export class Shell {
           <div class="meter" id="build-meter" hidden><span id="build-fill"></span></div>
           <div class="actions">
             <button data-action="queue" id="queue-btn" type="button">Lay down scout</button>
+            <button data-action="train-garrison" id="train-btn" type="button" hidden>Train garrison (20)</button>
             <button data-action="yard" id="yard-btn" type="button">Set down</button>
             <button data-action="order-hold" type="button">Hold</button>
             <button data-action="order-patrol" type="button">Patrol</button>
@@ -357,6 +359,13 @@ export class Shell {
     const held = selected ? state.empires.some((empire) => empire.colonies.some((colony) => colony.systemId === state.currentSystemId && colony.bodyId === selected.id)) : false
     const colonyBody = selected?.colony ? selected : held && selected ? selected : state.bodies.some((body) => body.id === home.id) && (state.view === "yard" || state.selectedId === home.id) ? home : null
     card.hidden = !colonyBody || (!colonyBody.colony && !held)
+    const train = document.getElementById("train-btn")
+    const owned = colonyBody ? state.empires.find((empire) => empire.isPlayer)?.colonies.find((colony) => colony.systemId === state.currentSystemId && colony.bodyId === colonyBody.id) : undefined
+    if (train instanceof HTMLButtonElement) {
+      train.hidden = !state.tutorialDone || !owned || !colonyBody?.colony
+      train.disabled = !owned || owned.stockpile.industry < GARRISON_COST
+      train.textContent = `Train garrison (${GARRISON_COST})`
+    }
     if (!colonyBody) return
     if (!colonyBody.colony) {
       setText("colony-name", colonyBody.name)

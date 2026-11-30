@@ -1,4 +1,5 @@
 import { buildingById } from "./content/buildings"
+import { creditGarrison } from "./colony/garrison"
 import { raceById } from "./content/races"
 import { techById } from "./content/techs"
 import { stepColony } from "./colony/economy"
@@ -38,6 +39,7 @@ export function runProduction(state: UniverseState, step: number): void {
   if (step <= 0) return
   const playerEmpire = state.empires.find((empire) => empire.isPlayer)
   const queued = playerEmpire?.colonies.flatMap((colony) => colony.queue.filter((job) => job.kind === "ship").map((job) => ({ colonyId: colony.id, id: job.id }))) ?? []
+  const troops = playerEmpire?.colonies.flatMap((colony) => colony.queue.filter((job) => job.kind === "garrison").map((job) => ({ colonyId: colony.id, id: job.id, systemId: colony.systemId, bodyId: colony.bodyId }))) ?? []
   const builder = yardEmpire(state.empires)
   const yardShips = builder?.colonies[0]?.queue.filter((job) => job.kind === "ship").map((job) => ({ id: job.id, targetId: job.targetId })) ?? []
   const stepped = stepEmpires(state.empires, state.relations, sheetsFor(state), step, (empire) => (empire.isPlayer ? state.race : raceById(empire.raceId)))
@@ -50,6 +52,11 @@ export function runProduction(state: UniverseState, step: number): void {
       const colony = ruled.colonies.find((entry) => entry.id === job.colonyId)
       if (!colony || colony.queue.some((entry) => entry.id === job.id)) continue
       commissionFleetmate(state, ruled)
+    }
+    for (const job of troops) {
+      const colony = ruled.colonies.find((entry) => entry.id === job.colonyId)
+      if (!colony || colony.queue.some((entry) => entry.id === job.id)) continue
+      creditGarrison(state, job.systemId, job.bodyId)
     }
   }
   const built = state.empires.find((empire) => empire.id === builder?.id)
@@ -188,7 +195,7 @@ export function awayBrief(state: UniverseState, elapsedSeconds: number): AwayBri
   let queue = "The ways are clear."
   let queueEta = "—"
   if (job && colony) {
-    const named = job.kind === "building" ? (buildingById(job.targetId)?.name ?? job.targetId) : state.fitting.name
+    const named = job.kind === "garrison" ? "Garrison" : job.kind === "building" ? (buildingById(job.targetId)?.name ?? job.targetId) : state.fitting.name
     const need = Math.max(0, job.cost - job.spent - colony.stockpile.industry)
     const eta = rates.industry > 0 ? need / rates.industry - owed : Number.POSITIVE_INFINITY
     queue = `${named} · ${Math.floor(job.spent)}/${job.cost}`

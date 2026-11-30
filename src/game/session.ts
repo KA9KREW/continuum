@@ -6,6 +6,7 @@ import { POINT_FRIGATE } from "../sim/content/examples"
 import { ATTRIBUTE_KEYS, compileRace, raceById } from "../sim/content/races"
 import type { RaceDraft } from "../sim/content/races"
 import { activeColony } from "../sim/colony/active"
+import { cardColony, queueGarrison } from "../sim/colony/garrison"
 import { cancelHeadJob, normalizeAllocation } from "../sim/colony/economy"
 import { releaseContact } from "../sim/combat/encounter"
 import { setStance } from "../sim/diplomacy/relations"
@@ -338,6 +339,9 @@ export class Session {
       case "queue-ship":
         this.queueShip()
         break
+      case "train-garrison":
+        this.trainGarrison()
+        break
       default:
         break
     }
@@ -648,6 +652,16 @@ export class Session {
       if (stance === "war") return
       for (const fleet of empire.fleets) releaseContact(state, fleet.id)
     }
+  }
+
+  private trainGarrison(): void {
+    const state = this.state
+    if (!state) return
+    const body = cardColony(state)
+    if (!body) return
+    const colony = state.empires.find((empire) => empire.isPlayer)?.colonies.find((entry) => entry.systemId === state.currentSystemId && entry.bodyId === body.id)
+    if (!colony) return
+    queueGarrison(state, colony)
   }
 
   private queueShip(): void {

@@ -19,7 +19,7 @@ export type ComponentKind = "weapon" | "shield" | "armor" | "engine" | "computer
 export type Guidance = "dumb" | "homing"
 export type Personality = "honor" | "warlord" | "trade" | "science" | "erratic"
 export type Stance = "war" | "peace" | "truce" | "trade" | "alliance"
-export type ProductionKind = "building" | "ship" | "trade"
+export type ProductionKind = "building" | "ship" | "trade" | "garrison"
 
 export type AttributeKey =
   | "growth"

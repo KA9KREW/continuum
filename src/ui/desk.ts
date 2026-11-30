@@ -128,7 +128,7 @@ function colonyPage(state: UniverseState): string {
     .map((job) => {
       const need = Math.max(0, job.cost - job.spent - colony.stockpile.industry)
       const eta = need <= 0 ? "this clock" : rate > 0 ? formatElapsed(need / rate) : "no output"
-      const label = job.kind === "building" ? (buildingById(job.targetId)?.name ?? job.targetId) : job.targetId === state.fitting.id ? state.fitting.name : job.targetId
+      const label = job.kind === "garrison" ? "Garrison" : job.kind === "building" ? (buildingById(job.targetId)?.name ?? job.targetId) : job.targetId === state.fitting.id ? state.fitting.name : job.targetId
       return `<li>${esc(job.kind)} ${esc(label)} · ${job.spent.toFixed(0)}/${job.cost} · ETA ${esc(eta)}</li>`
     })
     .join("")

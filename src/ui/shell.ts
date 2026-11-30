@@ -19,7 +19,7 @@ import type { ShipDesignDraft } from "../sim/domain"
 import type { BriefingView } from "../tutorial/briefing"
 import { PLANET_COLOR, STAR_COLOR } from "../render/placeholders"
 import { awayBrief, formatElapsed } from "../sim/away"
-import { chartColonyRows, chartUnsettledSites } from "../sim/chart"
+import { chartColonyRows, chartUnsettledSites, unsettledChoice } from "../sim/chart"
 import { raidLine } from "../sim/raid"
 import { deskHtml, type DeskTab } from "./desk"
 
@@ -106,13 +106,13 @@ export class Shell {
       </section>`
   }
 
-  showChart(state: UniverseState): void {
+  showChart(state: UniverseState, live = false): void {
     this.screen = "chart"
     const colonies = chartColonyRows(state)
       .map((row) => `<li>${escapeAttr(row)}</li>`)
       .join("")
     const unsettled = chartUnsettledSites(state)
-      .map((site) => `<li>${escapeAttr(`${site.name} · ${site.system} · ${site.kind}`)}</li>`)
+      .map((site) => unsettledRow(state, site, live))
       .join("")
     const stars = STAR_CLASSES.map(
       (id) => `
@@ -446,6 +446,17 @@ function defaultCustom(): RaceDraft {
     attributes: {},
     specials: []
   }
+}
+
+function unsettledRow(state: UniverseState, site: { id: string; name: string; system: string; kind: string }, live: boolean): string {
+  const label = `${site.name} · ${site.system} · ${site.kind}`
+  if (!live) return `<li>${escapeAttr(label)}</li>`
+  const choice = unsettledChoice(state, site.id)
+  if (choice === "system" || choice === null) return `<li>${escapeAttr(label)}</li>`
+  const selected = state.selectedId === site.id ? "is-on" : ""
+  const row = `<button data-action="unsettled:${site.id}" type="button" class="${selected}">${escapeAttr(label)}</button>`
+  if (choice === "colonize") return `<li>${row} <button data-action="unsettled-found:${site.id}" type="button">Found colony</button></li>`
+  return `<li>${row} · out of range</li>`
 }
 
 function escapeAttr(value: string): string {

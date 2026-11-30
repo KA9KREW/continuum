@@ -1,5 +1,5 @@
 import { bootArchive, parseArchive, takeArchive } from "../sim/archive"
-import { arrivedColonyBody, colonyChoice } from "../sim/chart"
+import { arrivedColonyBody, colonyChoice, unsettledChoice } from "../sim/chart"
 import { advanceProduction } from "../sim/away"
 import { BUILDINGS } from "../sim/content/buildings"
 import { POINT_FRIGATE } from "../sim/content/examples"
@@ -197,6 +197,10 @@ export class Session {
       this.chooseColony(action)
       return
     }
+    if (action.startsWith("unsettled-found:") || action.startsWith("unsettled:")) {
+      this.chooseUnsettled(action)
+      return
+    }
     if (this.state && action.startsWith("fit-")) {
       this.editFit(action)
       return
@@ -252,7 +256,7 @@ export class Session {
       case "chart":
         this.chartReturn = this.screen === "pause" ? "pause" : this.screen === "playing" ? "playing" : "menu"
         this.screen = "chart"
-        this.shell.showChart(this.state ?? this.preview)
+        this.shell.showChart(this.state ?? this.preview, this.chartReturn !== "menu")
         break
       case "back":
         if (this.chartReturn === "pause") {
@@ -416,6 +420,23 @@ export class Session {
     this.custom = { ...this.custom, specials: has ? this.custom.specials.filter((entry) => entry !== id) : [...this.custom.specials, id] }
     this.useCustom = false
     this.paintMenu()
+  }
+
+  private chooseUnsettled(action: string): void {
+    const state = this.state
+    if (!state || this.screen !== "chart" || this.chartReturn === "menu") return
+    const id = action.slice(action.indexOf(":") + 1)
+    const choice = unsettledChoice(state, id)
+    if (choice !== "colonize" && choice !== "far") return
+    state.selectedId = id
+    if (!action.startsWith("unsettled-found:")) {
+      this.shell.showChart(state, true)
+      return
+    }
+    if (choice !== "colonize") return
+    this.pending.colonize = true
+    this.screen = "playing"
+    this.shell.showPlay()
   }
 
   private chooseColony(action: string): void {

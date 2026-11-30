@@ -43,6 +43,17 @@ export function chartUnsettledSites(state: UniverseState): { id: string; name: s
   return sites
 }
 
+/** Colonize when this unsettled site is in the current system and inside survey range. Another system names only the system. */
+export function unsettledChoice(state: UniverseState, bodyId: string): "colonize" | "far" | "system" | null {
+  const site = chartUnsettledSites(state).find((entry) => entry.id === bodyId)
+  if (!site) return null
+  const system = state.catalog.find((entry) => entry.bodies.some((body) => body.id === bodyId))
+  if (!system || system.id !== state.currentSystemId) return "system"
+  const body = state.bodies.find((entry) => entry.id === bodyId)
+  if (!body || !inRange(state, body, SURVEY_PADDING)) return "far"
+  return "colonize"
+}
+
 /** One row per settled colony, read from the empire records. Unsettled worlds are omitted. */
 export function chartColonyRows(state: UniverseState): string[] {
   const rows: string[] = []

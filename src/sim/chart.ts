@@ -87,6 +87,14 @@ export function colonyChoice(state: UniverseState, colony: ColonyEconomy): Colon
   return { kind: "peace", ...detail, owner }
 }
 
+/** Body to select after a colony-row jump lands in that colony's system. */
+export function arrivedColonyBody(state: UniverseState, colonyId: string): string | null {
+  const colony = state.empires.flatMap((empire) => empire.colonies).find((entry) => entry.id === colonyId)
+  if (!colony || colony.systemId !== state.currentSystemId) return null
+  if (!state.bodies.some((body) => body.id === colony.bodyId)) return null
+  return colony.bodyId
+}
+
 /** Name, system, habitat, and battery for the colonies that record names as owner. */
 export function ownedColonyLines(state: UniverseState, empireId: string): string[] {
   const lines: string[] = []

@@ -1,5 +1,5 @@
 import { bootArchive, parseArchive, takeArchive } from "../sim/archive"
-import { colonyChoice } from "../sim/chart"
+import { arrivedColonyBody, colonyChoice } from "../sim/chart"
 import { advanceProduction } from "../sim/away"
 import { BUILDINGS } from "../sim/content/buildings"
 import { POINT_FRIGATE } from "../sim/content/examples"
@@ -40,6 +40,7 @@ export class Session {
   private custom: RaceDraft = customRace()
   private desk: DeskTab | null = null
   private standingsPick: string | null = null
+  private laneColonyId: string | null = null
   private fitDraft: ShipDesignDraft = copyDesign(POINT_FRIGATE)
   private confirming = false
   private pendingTutorial = true
@@ -83,9 +84,11 @@ export class Session {
     if (this.screen === "playing" && this.state) {
       const beforeSurvey = this.state.lastSurveyedId
       const beforeBuild = homeBody(this.state).colony!.build
+      const beforeSystem = this.state.currentSystemId
       const intent = this.desk ? emptyIntent() : this.intentFromKeys()
       this.pending = emptyIntent()
       tick(this.state, dt, intent)
+      if (intent.jump) this.finishLane(beforeSystem)
       this.noteBriefing(intent, beforeSurvey, beforeBuild)
       this.advanceBriefing()
       this.saveAccum += dt
@@ -130,6 +133,7 @@ export class Session {
     this.fitDraft = copyDesign(this.state.fitting)
     this.desk = null
     this.standingsPick = null
+    this.laneColonyId = null
     this.seenStep = -1
     this.armed = false
     this.saveAccum = 0
@@ -277,6 +281,7 @@ export class Session {
         this.pending.colonize = true
         break
       case "jump":
+        this.laneColonyId = null
         this.pending.jump = true
         break
       case "yard":
@@ -343,6 +348,7 @@ export class Session {
     if (!this.state || this.screen !== "playing") return
     this.desk = null
     this.standingsPick = null
+    this.laneColonyId = null
     this.state.awaySince = Date.now()
     writeSave(this.state)
     this.screen = "away"
@@ -416,6 +422,7 @@ export class Session {
     if (action.startsWith("standings-lane:")) {
       if (choice.kind !== "system" || !choice.jump) return
       state.selectedId = `gate:${choice.jump}`
+      this.laneColonyId = colony.id
       this.standingsPick = null
       this.desk = null
       this.pending.jump = true
@@ -427,6 +434,15 @@ export class Session {
     this.desk = null
     if (action.startsWith("standings-bombard:") && choice.bombard) this.pending.bombard = true
     else if (action.startsWith("standings-yard:") && choice.setDown) this.pending.toggleYard = true
+  }
+
+  private finishLane(beforeSystem: string): void {
+    const colonyId = this.laneColonyId
+    this.laneColonyId = null
+    const state = this.state
+    if (!state || !colonyId || state.currentSystemId === beforeSystem) return
+    const bodyId = arrivedColonyBody(state, colonyId)
+    if (bodyId) state.selectedId = bodyId
   }
 
   private openDesk(tab: string): void {
@@ -568,7 +584,10 @@ export class Session {
     if (event.code === "KeyF") this.pending.survey = true
     if (event.code === "KeyG") this.pending.toggleYard = true
     if (event.code === "KeyC") this.pending.queueScout = true
-    if (event.code === "KeyJ") this.pending.jump = true
+    if (event.code === "KeyJ") {
+      this.laneColonyId = null
+      this.pending.jump = true
+    }
     if (event.code === "KeyN") this.pending.colonize = true
     if (event.code === "Digit1") this.pending.standing = "hold"
     if (event.code === "Digit2") this.pending.standing = "patrol"

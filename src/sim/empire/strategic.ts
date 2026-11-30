@@ -34,6 +34,16 @@ function cloneEmpire(empire: Empire): Empire {
   }
 }
 
+/** One legal project. After Laser Cannon, the next tech stays in that field. */
+function nextProject(research: Empire["research"], race: RaceProfile) {
+  const open = availableTechs(research, race)
+  if (research.known.includes("physics-laser-cannon")) {
+    const physics = open.find((tech) => tech.field === "physics")
+    if (physics) return physics
+  }
+  return open[0] ?? null
+}
+
 /** The one CPU whose home colony shares the player yard clock. */
 export function yardEmpire<T extends { isPlayer: boolean; personality: string }>(empires: readonly T[]): T | null {
   const cpu = empires.filter((empire) => !empire.isPlayer)
@@ -111,7 +121,7 @@ export function stepEmpires(
       return ticked.colony
     })
     if (!Object.values(copy.research.selected).some(Boolean)) {
-      const nextTech = availableTechs(copy.research, race)[0]
+      const nextTech = nextProject(copy.research, race)
       if (nextTech) copy.research = selectProject(copy.research, nextTech.id, race)
     }
     if (researchPoints > 0) {

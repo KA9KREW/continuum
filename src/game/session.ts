@@ -433,7 +433,7 @@ export class Session {
     const choice = unsettledChoice(state, id)
     if (!choice || choice === "colonize" || choice === "far" || choice === "system") return
     state.selectedId = `gate:${choice}`
-    this.laneColonyId = null
+    this.laneColonyId = id
     this.pending.jump = true
     this.screen = "playing"
     this.shell.showPlay()

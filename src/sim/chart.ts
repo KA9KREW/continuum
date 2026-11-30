@@ -118,12 +118,16 @@ export function colonyChoice(state: UniverseState, colony: ColonyEconomy): Colon
   return { kind: "peace", ...detail, owner }
 }
 
-/** Body to select after a colony-row jump lands in that colony's system. */
+/** Body to select after a row jump lands. A colony id uses that record; an unsettled body id selects itself when it is in the destination system. */
 export function arrivedColonyBody(state: UniverseState, colonyId: string): string | null {
   const colony = state.empires.flatMap((empire) => empire.colonies).find((entry) => entry.id === colonyId)
-  if (!colony || colony.systemId !== state.currentSystemId) return null
-  if (!state.bodies.some((body) => body.id === colony.bodyId)) return null
-  return colony.bodyId
+  if (colony) {
+    if (colony.systemId !== state.currentSystemId) return null
+    if (!state.bodies.some((body) => body.id === colony.bodyId)) return null
+    return colony.bodyId
+  }
+  if (!state.bodies.some((body) => body.id === colonyId)) return null
+  return colonyId
 }
 
 /** Name, system, habitat, and battery for the colonies that record names as owner. */

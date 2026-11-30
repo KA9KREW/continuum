@@ -6,7 +6,7 @@ import { COMPONENTS } from "../sim/content/components"
 import { HULLS, hullById } from "../sim/content/hulls"
 import { SPECIALS } from "../sim/content/races"
 import { techById, techsInField } from "../sim/content/techs"
-import { TECH_FIELDS, type ShipDesignDraft } from "../sim/domain"
+import { TECH_FIELDS, type ResearchState, type ShipDesignDraft } from "../sim/domain"
 import { normalizeAllocation } from "../sim/colony/economy"
 import { relationBetween } from "../sim/diplomacy/relations"
 import { deriveDesign } from "../sim/ships/design"
@@ -234,6 +234,17 @@ function colonyOwners(state: UniverseState): string {
   return lines.join("") || "<li>No colonies</li>"
 }
 
+/** Field and project still on the empire record. Empty when nothing is selected. */
+function trainingMark(research: ResearchState): string {
+  const id = Object.values(research.selected).find((techId) => techId && !research.known.includes(techId))
+  if (!id) return ""
+  const tech = techById(id)
+  if (!tech) return ""
+  const spent = research.progress[tech.id]
+  const percent = typeof spent === "number" && tech.cost > 0 ? ` ${Math.min(100, Math.round((spent / tech.cost) * 100))}%` : ""
+  return ` · ${esc(tech.field)} · ${esc(tech.name)}${percent}`
+}
+
 function standingsPage(state: UniverseState): string {
   const player = state.empires.find((empire) => empire.isPlayer)
   const yours = player?.colonies.map((colony) => colonyName(state, colony)).join(", ") || "none"
@@ -248,7 +259,7 @@ function standingsPage(state: UniverseState): string {
       const choices = (["peace", "truce", "trade", "alliance", "war"] as const)
         .map((next) => `<button data-action="stance:${empire.id}:${next}" type="button" class="${stance === next ? "is-on" : ""}">${next}</button>`)
         .join("")
-      return `<article class="swatch"><h3>${esc(empire.name)}</h3><p>${esc(empire.personality)} · ${stance} · ${score}${held ? ` · holds ${esc(held)}` : ""}${studied ? ` · knows ${esc(studied)}` : ""}</p><div class="actions">${choices}</div></article>`
+      return `<article class="swatch"><h3>${esc(empire.name)}</h3><p>${esc(empire.personality)} · ${stance} · ${score}${held ? ` · holds ${esc(held)}` : ""}${studied ? ` · knows ${esc(studied)}` : ""}${trainingMark(empire.research)}</p><div class="actions">${choices}</div></article>`
     })
     .join("")
   return `

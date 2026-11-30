@@ -446,6 +446,11 @@ export function tickPause(state: UniverseState, dt: number): void {
   growSurfaceColonies(state, step)
 }
 
+/** Star chart and standings use the pause clock. The ship stays put, and the fight does not resolve. */
+export function tickChart(state: UniverseState, dt: number): void {
+  tickPause(state, dt)
+}
+
 export function tick(state: UniverseState, dt: number, intent: Intent): void {
   const step = Math.max(0, Math.min(dt, 0.05))
   state.universeSeconds += step

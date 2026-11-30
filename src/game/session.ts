@@ -17,7 +17,7 @@ import { hasSave, loadSave, writeSave } from "../sim/save"
 import { commitFitting } from "../sim/ships/commit"
 import { deriveDesign } from "../sim/ships/design"
 import { homeBody, nearestUnsurveyed } from "../sim/space"
-import { tick, tickPause } from "../sim/tick"
+import { tick, tickChart, tickPause } from "../sim/tick"
 import type { ColonyState, Intent, UniverseState } from "../sim/types"
 import { WorldView } from "../render/world"
 import type { DeskTab } from "../ui/desk"
@@ -85,12 +85,17 @@ export class Session {
       const beforeSurvey = this.state.lastSurveyedId
       const beforeBuild = homeBody(this.state).colony!.build
       const beforeSystem = this.state.currentSystemId
-      const intent = this.desk ? emptyIntent() : this.intentFromKeys()
-      this.pending = emptyIntent()
-      tick(this.state, dt, intent)
-      if (intent.jump) this.finishLane(beforeSystem)
-      this.noteBriefing(intent, beforeSurvey, beforeBuild)
-      this.advanceBriefing()
+      if (this.desk === "standings") {
+        tickChart(this.state, dt)
+        this.pending = emptyIntent()
+      } else {
+        const intent = this.desk ? emptyIntent() : this.intentFromKeys()
+        this.pending = emptyIntent()
+        tick(this.state, dt, intent)
+        if (intent.jump) this.finishLane(beforeSystem)
+        this.noteBriefing(intent, beforeSurvey, beforeBuild)
+        this.advanceBriefing()
+      }
       this.saveAccum += dt
       if (this.saveAccum > 5) {
         writeSave(this.state)
@@ -124,6 +129,8 @@ export class Session {
       this.world.sync(this.preview, null, true, dt)
       return
     }
+
+    if (this.screen === "chart" && this.state && this.chartReturn !== "menu") tickChart(this.state, dt)
 
     const shown = this.state ?? this.preview
     this.world.sync(shown, null, this.screen !== "pause", dt)

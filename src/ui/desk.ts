@@ -160,6 +160,7 @@ function colonyPage(state: UniverseState): string {
     </div>
     <div class="section-label">Queue</div>
     <ul>${queue || "<li>Yard is clear.</li>"}</ul>
+    ${state.tutorialDone && colony.queue.length > 0 ? `<div class="actions"><button data-action="queue-cancel" type="button">Cancel job</button></div>` : ""}
     <div class="actions">
       ${buildings}
       <button data-action="queue-ship" type="button" ${ship.valid && colony.stockpile.industry >= ship.cost ? "" : "disabled"}>Lay ${esc(state.fitting.name)} (${Math.round(ship.cost)})</button>

@@ -6,7 +6,7 @@ import { POINT_FRIGATE } from "../sim/content/examples"
 import { ATTRIBUTE_KEYS, compileRace, raceById } from "../sim/content/races"
 import type { RaceDraft } from "../sim/content/races"
 import { activeColony } from "../sim/colony/active"
-import { normalizeAllocation } from "../sim/colony/economy"
+import { cancelHeadJob, normalizeAllocation } from "../sim/colony/economy"
 import { releaseContact } from "../sim/combat/encounter"
 import { setStance } from "../sim/diplomacy/relations"
 import { orderFleetForStance, orderPlayerFleet, sendPlayerFleet } from "../sim/empire/strategic"
@@ -213,7 +213,7 @@ export class Session {
       this.editFit(action)
       return
     }
-    if (this.state && (action.startsWith("research:") || action.startsWith("weight:") || action.startsWith("alloc:") || action.startsWith("queue-building:") || action.startsWith("stance:") || action.startsWith("fleet-order:") || action.startsWith("fleet-lane:") || action.startsWith("colony-select:"))) {
+    if (this.state && (action.startsWith("research:") || action.startsWith("weight:") || action.startsWith("alloc:") || action.startsWith("queue-building:") || action.startsWith("queue-cancel") || action.startsWith("stance:") || action.startsWith("fleet-order:") || action.startsWith("fleet-lane:") || action.startsWith("colony-select:"))) {
       this.editEmpire(action)
       return
     }
@@ -596,6 +596,11 @@ export class Session {
       const allocation = { ...colony.allocation }
       allocation[key] = Math.max(0, allocation[key] + (dir === "1" ? 0.1 : -0.1))
       colony.allocation = normalizeAllocation(allocation)
+      return
+    }
+    if (action === "queue-cancel") {
+      if (!state.tutorialDone) return
+      cancelHeadJob(colony)
       return
     }
     if (action.startsWith("queue-building:")) {

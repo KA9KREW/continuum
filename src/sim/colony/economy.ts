@@ -98,3 +98,8 @@ export function stepColony(colony: ColonyEconomy, race: RaceProfile, site: Colon
     completed
   }
 }
+
+/** Drop the head job. Progress on that job goes with it. The stockpile stays. */
+export function cancelHeadJob(colony: ColonyEconomy): void {
+  colony.queue.shift()
+}

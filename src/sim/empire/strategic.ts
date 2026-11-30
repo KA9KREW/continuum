@@ -1,4 +1,4 @@
-import type { ColonySheet, Empire, RaceProfile, Relation } from "../domain"
+import type { ColonySheet, Empire, Fleet, RaceProfile, Relation } from "../domain"
 import { raceById } from "../content/races"
 import { stepColony } from "../colony/economy"
 import { desireWar, driftRelations, setStance } from "../diplomacy/relations"
@@ -78,5 +78,62 @@ export function stepEmpires(
     }
   }
 
+  for (const empire of nextEmpires) stepFleet(empire, nextEmpires, nextRelations, dtSeconds, events)
+
   return { empires: nextEmpires, relations: nextRelations, events }
+}
+
+const TRANSIT_SECONDS = 90
+
+function homeOf(empire: Empire): string | null {
+  return empire.colonies[0]?.systemId ?? null
+}
+
+function hostileHome(empire: Empire, others: readonly Empire[], relations: readonly Relation[]): string | null {
+  for (const other of others) {
+    if (other.id === empire.id) continue
+    const standing = relations.find((entry) => entry.from === empire.id && entry.to === other.id)
+    if (!standing || !desireWar(empire.personality, standing.score, 1)) continue
+    const home = homeOf(other)
+    if (home) return home
+  }
+  return null
+}
+
+function stepFleet(empire: Empire, others: readonly Empire[], relations: readonly Relation[], dtSeconds: number, events: string[]): void {
+  if (empire.isPlayer) return
+  const home = homeOf(empire)
+  if (!home) return
+  for (const fleet of empire.fleets) {
+    const restless = empire.personality === "warlord" || empire.personality === "erratic"
+    if (!restless) {
+      fleet.order = "defend"
+      fleet.targetSystemId = null
+      fleet.elapsed = 0
+      continue
+    }
+    if (fleet.order === "defend") {
+      if (fleet.systemId !== home) continue
+      const hated = hostileHome(empire, others, relations)
+      const playerHome = homeOf(others.find((entry) => entry.isPlayer) ?? empire)
+      const neighbor = hated ?? (empire.personality === "warlord" ? playerHome : null)
+      if (!neighbor || neighbor === fleet.systemId) continue
+      fleet.order = empire.personality === "warlord" ? "raid" : "patrol"
+      fleet.targetSystemId = neighbor
+      fleet.elapsed = 0
+    }
+    sail(fleet, dtSeconds, empire.name, events)
+  }
+}
+
+function sail(fleet: Fleet, dtSeconds: number, name: string, events: string[]): void {
+  if (!fleet.targetSystemId) return
+  fleet.elapsed += Math.max(0, dtSeconds)
+  if (fleet.elapsed < TRANSIT_SECONDS) return
+  const arrived = fleet.targetSystemId
+  fleet.systemId = arrived
+  fleet.order = "defend"
+  fleet.targetSystemId = null
+  fleet.elapsed = 0
+  events.push(`${name} fleet holds in ${arrived}.`)
 }

@@ -153,16 +153,30 @@ function mapPage(state: UniverseState): string {
   const ships = state.ships
     .map((other) => `<li>${esc(other.name)} · ${other.hull} · ${distance(ship.x, ship.z, other.x, other.z).toFixed(0)}</li>`)
     .join("")
+  const fleets = state.empires
+    .filter((empire) => !empire.isPlayer)
+    .flatMap((empire) => empire.fleets.map((fleet) => ({ empire, fleet })))
+    .map(({ empire, fleet }) => {
+      const stance = relationBetween(state.relations, "player", empire.id)?.stance ?? "peace"
+      const where = state.catalog.find((system) => system.id === fleet.systemId)?.name ?? fleet.systemId
+      const toward = fleet.targetSystemId ? state.catalog.find((system) => system.id === fleet.targetSystemId)?.name ?? fleet.targetSystemId : null
+      const order = toward ? `${fleet.order} → ${toward}` : fleet.order
+      const here = fleet.systemId === state.currentSystemId ? " · in system" : ""
+      return `<li>${esc(empire.name)} Squadron · ${esc(empire.name)} · ${stance} · ${esc(where)}${here} · ${esc(order)}</li>`
+    })
+    .join("")
   return `
     <div class="kicker">Overview</div>
     <h2>${esc(state.systemName)}</h2>
-    <p>Press M for the chart. This is the nearby list: name, type, distance.</p>
+    <p>Press M for the chart. Bodies, lanes, and ships are nearby. Fleets are the other empires, on the same clock as research.</p>
     <div class="section-label">Bodies</div>
     <ul>${bodies}</ul>
     <div class="section-label">Lanes</div>
     <ul>${lanes}</ul>
     <div class="section-label">Ships</div>
     <ul>${ships}</ul>
+    <div class="section-label">Fleets</div>
+    <ul>${fleets || "<li>No foreign fleets</li>"}</ul>
     <button data-action="desk:close" type="button">Close</button>`
 }
 

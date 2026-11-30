@@ -254,6 +254,8 @@ export interface Fleet {
   ships: { designId: string; count: number }[]
   order: "defend" | "patrol" | "invade" | "raid"
   targetSystemId: string | null
+  /** Seconds already spent on the current transit. Holding fleets stay at 0. */
+  elapsed: number
 }
 
 export interface Empire {

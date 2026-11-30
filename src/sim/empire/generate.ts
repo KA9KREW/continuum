@@ -95,6 +95,15 @@ export function generateEmpires(seed: string, systems: readonly EmpireSystem[], 
       fleets: []
     }
     found(empire, system, race.homeBias)
+    empire.fleets.push({
+      id: `${empire.id}-fleet`,
+      empireId: empire.id,
+      systemId: system.id,
+      ships: [{ designId: empire.designs[0]?.id ?? "frigate", count: 1 }],
+      order: "defend",
+      targetSystemId: null,
+      elapsed: 0
+    })
     empires.push(empire)
   }
   return empires

@@ -1,4 +1,4 @@
-import type { ColonySheet, Empire, Fleet, RaceProfile, Relation, Stance } from "../domain"
+import type { ColonySheet, Empire, Fleet, PlayerPosture, RaceProfile, Relation, Stance } from "../domain"
 import { raceById } from "../content/races"
 import { stepColony } from "../colony/economy"
 import { desireWar, driftRelations, setStance } from "../diplomacy/relations"
@@ -103,6 +103,28 @@ function hostileHome(empire: Empire, others: readonly Empire[], relations: reado
 function stanceWithPlayer(empire: Empire, relations: readonly Relation[]): Stance | null {
   const standing = relations.find((entry) => (entry.from === empire.id && entry.to === "player") || (entry.from === "player" && entry.to === empire.id))
   return standing?.stance ?? null
+}
+
+/** Hold stays in the current system. Stay home defends the colony. Follow waits for the next lane. */
+export function orderPlayerFleet(fleet: Fleet, posture: PlayerPosture, currentSystemId: string, homeSystemId: string): void {
+  fleet.posture = posture
+  fleet.order = "defend"
+  fleet.targetSystemId = null
+  fleet.elapsed = 0
+  if (posture === "home") fleet.systemId = homeSystemId
+  else if (posture === "hold") fleet.systemId = currentSystemId
+}
+
+/** A following fleet arrives in the system the commander just entered. */
+export function catchPlayerFollow(empire: Empire, systemId: string): void {
+  if (!empire.isPlayer) return
+  for (const fleet of empire.fleets) {
+    if (fleet.posture !== "follow") continue
+    fleet.systemId = systemId
+    fleet.order = "defend"
+    fleet.targetSystemId = null
+    fleet.elapsed = 0
+  }
 }
 
 /** Standings war sends the neighbor in. Every other stance recalls the fleet home. */

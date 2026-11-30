@@ -170,7 +170,14 @@ function mapPage(state: UniverseState): string {
       const order = toward ? `${fleet.order} → ${toward}` : fleet.order
       const here = fleet.systemId === state.currentSystemId ? " · in system" : ""
       const hulls = fleet.ships.map((group) => `${hullById(group.designId)?.name ?? group.designId} × ${group.count}`).join(", ")
-      if (empire.isPlayer) return `<li>${esc(hulls || state.fitting.name)} · ${esc(empire.name)} · ${esc(where)}${here} · ${esc(order)}</li>`
+      if (empire.isPlayer) {
+        const posture = fleet.posture ?? "hold"
+        const label = posture === "home" ? "stay home" : posture
+        const commands = (["hold", "follow", "home"] as const)
+          .map((id) => `<button data-action="fleet-order:${fleet.id}:${id}" type="button" class="${posture === id ? "is-on" : ""}">${id === "home" ? "Stay home" : id === "follow" ? "Follow" : "Hold"}</button>`)
+          .join("")
+        return `<li>${esc(hulls || state.fitting.name)} · ${esc(empire.name)} · ${esc(where)}${here} · ${esc(label)} <span class="actions">${commands}</span></li>`
+      }
       const stance = relationBetween(state.relations, "player", empire.id)?.stance ?? "peace"
       return `<li>${esc(empire.name)} Squadron · ${esc(empire.name)} · ${stance} · ${esc(where)}${here} · ${esc(order)}</li>`
     })

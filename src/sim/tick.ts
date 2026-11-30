@@ -2,6 +2,7 @@ import { runProduction } from "./away"
 import { isColonySite } from "./catalog"
 import { BELT_CUTTER } from "./content/examples"
 import { isFleetShip, stepLocalFight } from "./combat/encounter"
+import { catchPlayerFollow } from "./empire/strategic"
 import { combatHull, resolveShot } from "./combat/volley"
 import { deriveDesign } from "./ships/design"
 import {
@@ -156,6 +157,8 @@ function jump(state: UniverseState): void {
   const fromId = state.currentSystemId
   commitSystem(state)
   state.currentSystemId = target.id
+  const playerEmpire = state.empires.find((empire) => empire.isPlayer)
+  if (playerEmpire) catchPlayerFollow(playerEmpire, state.currentSystemId)
   state.systemName = target.name
   state.star = target.star
   state.bodies = target.bodies

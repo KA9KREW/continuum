@@ -247,6 +247,8 @@ export interface DesignStats {
   specials: { key: string; amount: number }[]
 }
 
+export type PlayerPosture = "hold" | "follow" | "home"
+
 export interface Fleet {
   id: string
   empireId: string
@@ -256,6 +258,8 @@ export interface Fleet {
   targetSystemId: string | null
   /** Seconds already spent on the current transit. Holding fleets stay at 0. */
   elapsed: number
+  /** Player fleet only. CPU fleets leave this unset and keep order. */
+  posture?: PlayerPosture
 }
 
 export interface Empire {

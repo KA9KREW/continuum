@@ -66,6 +66,7 @@ function commissionFleetmate(state: UniverseState, empire: Empire): void {
       systemId: state.currentSystemId,
       ships: [],
       order: "defend",
+      posture: "hold",
       targetSystemId: null,
       elapsed: 0
     }

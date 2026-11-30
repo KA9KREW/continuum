@@ -33,7 +33,7 @@ html, body {
   pointer-events: none;
 }
 
-button, input, .panel, .card, .menu, .overlay {
+button, input, .panel, .card, .menu, .overlay, .ledger, .desk {
   pointer-events: auto;
 }
 
@@ -90,6 +90,8 @@ h1, h2, h3, p { margin: 0; }
   left: 6vw;
   transform: translateY(-50%);
   width: min(440px, 92vw);
+  max-height: 92vh;
+  overflow: auto;
 }
 
 .overlay.center {
@@ -276,3 +278,58 @@ h1 {
 }
 
 .note { color: var(--muted); line-height: 1.45; margin-bottom: 0.4rem; }
+
+.ledger {
+  position: absolute;
+  top: 2.5rem;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 0.3rem;
+  z-index: 2;
+}
+
+.ledger button {
+  padding: 0.28rem 0.48rem;
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.desk {
+  position: absolute;
+  top: 5rem;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(680px, calc(100vw - 2rem));
+  max-height: min(70vh, 680px);
+  overflow: auto;
+  background: rgba(7, 8, 13, 0.94);
+  border: 1px solid var(--line);
+  padding: 0.9rem 1rem 1rem;
+  z-index: 3;
+}
+
+.desk h2 {
+  font-family: Georgia, "Palatino Linotype", serif;
+  font-weight: 500;
+  margin: 0.2rem 0 0.45rem;
+}
+
+.desk p, .desk li { color: var(--muted); line-height: 1.4; }
+.desk .bad { color: var(--danger); }
+.desk .actions { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0.45rem 0; }
+.desk .actions button { padding: 0.35rem 0.5rem; font-size: 0.8rem; }
+
+.race-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 0.45rem;
+}
+
+.race-row button, .race-row span {
+  font-size: 0.8rem;
+}
+
+.race-row span button { padding: 0.15rem 0.35rem; margin-left: 0.15rem; }

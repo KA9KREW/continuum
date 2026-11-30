@@ -1,9 +1,20 @@
+import { BUILDINGS } from "../sim/content/buildings"
+import { POINT_FRIGATE } from "../sim/content/examples"
+import { ATTRIBUTE_KEYS, compileRace, raceById } from "../sim/content/races"
+import type { RaceDraft } from "../sim/content/races"
+import { normalizeAllocation } from "../sim/colony/economy"
+import { setStance } from "../sim/diplomacy/relations"
+import { TECH_FIELDS, type AttributeKey, type ShipDesignDraft, type Stance } from "../sim/domain"
 import { createUniverse } from "../sim/generate"
+import { selectProject } from "../sim/research/engine"
 import { hasSave, loadSave, writeSave } from "../sim/save"
+import { commitFitting } from "../sim/ships/commit"
+import { deriveDesign } from "../sim/ships/design"
 import { homeBody, nearestUnsurveyed } from "../sim/space"
 import { tick } from "../sim/tick"
 import type { ColonyState, Intent, UniverseState } from "../sim/types"
 import { WorldView } from "../render/world"
+import type { DeskTab } from "../ui/desk"
 import { Shell } from "../ui/shell"
 import { BRIEFING, briefingView } from "../tutorial/briefing"
 
@@ -13,11 +24,16 @@ export class Session {
   private readonly world: WorldView
   private readonly shell: Shell
   private screen: Screen = "menu"
-  private chartReturn: "menu" | "pause" = "menu"
+  private chartReturn: "menu" | "pause" | "playing" = "menu"
   private state: UniverseState | null = null
   private preview: UniverseState
   private draftName = "Commander"
   private draftSeed = randomSeed()
+  private draftRaceId = "human"
+  private useCustom = false
+  private custom: RaceDraft = customRace()
+  private desk: DeskTab | null = null
+  private fitDraft: ShipDesignDraft = copyDesign(POINT_FRIGATE)
   private confirming = false
   private pendingTutorial = true
   private keys = new Set<string>()
@@ -60,7 +76,7 @@ export class Session {
     if (this.screen === "playing" && this.state) {
       const beforeSurvey = this.state.lastSurveyedId
       const beforeBuild = homeBody(this.state).colony!.build
-      const intent = this.intentFromKeys()
+      const intent = this.desk ? emptyIntent() : this.intentFromKeys()
       this.pending = emptyIntent()
       tick(this.state, dt, intent)
       this.noteBriefing(intent, beforeSurvey, beforeBuild)
@@ -74,7 +90,7 @@ export class Session {
       const waypoint =
         !this.state.tutorialDone && step?.goal === "survey" ? (nearestUnsurveyed(this.state)?.id ?? null) : null
       this.world.sync(this.state, waypoint, false, dt)
-      this.shell.updatePlay(this.state, briefingView(this.state, this.industryAtStart, this.armed))
+      this.shell.updatePlay(this.state, briefingView(this.state, this.industryAtStart, this.armed), { tab: this.desk, draft: this.fitDraft })
       return
     }
 
@@ -93,11 +109,13 @@ export class Session {
     this.confirming = false
     this.preview = createUniverse(this.draftSeed, this.draftName, false)
     this.world.setUniverse(this.preview)
-    this.shell.showMenu(this.draftName, this.draftSeed, hasSave(), false)
+    this.paintMenu(false)
   }
 
   private begin(tutorial: boolean): void {
-    this.state = createUniverse(this.draftSeed, this.draftName, tutorial)
+    this.state = createUniverse(this.draftSeed, this.draftName, tutorial, this.chosenRace())
+    this.fitDraft = copyDesign(this.state.fitting)
+    this.desk = null
     this.seenStep = -1
     this.armed = false
     this.saveAccum = 0
@@ -117,18 +135,40 @@ export class Session {
       this.refreshPreview()
       return
     }
+    if (action.startsWith("race:")) {
+      this.draftRaceId = action.slice(5)
+      this.useCustom = false
+      this.paintMenu()
+      return
+    }
+    if (action.startsWith("attr:") || action.startsWith("special:") || action === "use-custom") {
+      this.editCustom(action)
+      return
+    }
+    if (action.startsWith("desk:")) {
+      this.openDesk(action.slice(5))
+      return
+    }
+    if (this.state && action.startsWith("fit-")) {
+      this.editFit(action)
+      return
+    }
+    if (this.state && (action.startsWith("research:") || action.startsWith("weight:") || action.startsWith("alloc:") || action.startsWith("queue-building:") || action.startsWith("stance:"))) {
+      this.editEmpire(action)
+      return
+    }
     switch (action) {
       case "random-seed":
         this.draftSeed = randomSeed()
         this.refreshPreview()
-        this.shell.showMenu(this.draftName, this.draftSeed, hasSave(), this.confirming)
+        this.paintMenu()
         break
       case "begin-briefing":
       case "begin-free":
         this.pendingTutorial = action === "begin-briefing"
         if (hasSave()) {
           this.confirming = true
-          this.shell.showMenu(this.draftName, this.draftSeed, true, true)
+          this.paintMenu(true)
         } else {
           this.begin(this.pendingTutorial)
         }
@@ -138,7 +178,7 @@ export class Session {
         break
       case "overwrite-no":
         this.confirming = false
-        this.shell.showMenu(this.draftName, this.draftSeed, true, false)
+        this.paintMenu(false)
         break
       case "continue": {
         const loaded = loadSave()
@@ -151,7 +191,7 @@ export class Session {
         break
       }
       case "chart":
-        this.chartReturn = this.screen === "pause" ? "pause" : "menu"
+        this.chartReturn = this.screen === "pause" ? "pause" : this.screen === "playing" ? "playing" : "menu"
         this.screen = "chart"
         this.shell.showChart()
         break
@@ -159,6 +199,9 @@ export class Session {
         if (this.chartReturn === "pause") {
           this.screen = "pause"
           this.shell.showPause()
+        } else if (this.chartReturn === "playing" && this.state) {
+          this.screen = "playing"
+          this.shell.showPlay()
         } else this.enterMenu()
         break
       case "resume":
@@ -210,9 +253,137 @@ export class Session {
         if (!this.state) return
         this.state.tutorialDone = true
         break
+      case "queue-ship":
+        this.queueShip()
+        break
       default:
         break
     }
+  }
+
+  private paintMenu(confirming = this.confirming): void {
+    this.confirming = confirming
+    this.shell.showMenu(this.draftName, this.draftSeed, hasSave(), confirming, this.draftRaceId, this.custom, this.useCustom)
+  }
+
+  private chosenRace() {
+    if (this.useCustom) {
+      const compiled = compileRace(this.custom)
+      if (compiled.ok) return compiled.race
+    }
+    return raceById(this.draftRaceId) ?? raceById("human")!
+  }
+
+  private editCustom(action: string): void {
+    if (action === "use-custom") {
+      this.useCustom = compileRace(this.custom).ok
+      this.paintMenu()
+      return
+    }
+    if (action.startsWith("attr:")) {
+      const [, key, dir] = action.split(":")
+      if (!key || !ATTRIBUTE_KEYS.includes(key as AttributeKey)) return
+      const attribute = key as AttributeKey
+      const next = (this.custom.attributes[attribute] ?? 0) + (dir === "1" ? 1 : -1)
+      if (![-2, -1, 0, 1, 2, 3].includes(next)) return
+      this.custom = { ...this.custom, attributes: { ...this.custom.attributes, [attribute]: next } }
+      this.useCustom = false
+      this.paintMenu()
+      return
+    }
+    const id = action.slice("special:".length) as RaceDraft["specials"][number]
+    const has = this.custom.specials.includes(id)
+    this.custom = { ...this.custom, specials: has ? this.custom.specials.filter((entry) => entry !== id) : [...this.custom.specials, id] }
+    this.useCustom = false
+    this.paintMenu()
+  }
+
+  private openDesk(tab: string): void {
+    if (!this.state || this.screen !== "playing") return
+    if (tab === "close" || this.desk === tab) {
+      this.desk = null
+      return
+    }
+    if (tab === "race" || tab === "fit" || tab === "research" || tab === "colony" || tab === "map" || tab === "standings") {
+      if (tab === "fit") this.fitDraft = copyDesign(this.state.fitting)
+      this.desk = tab
+    }
+  }
+
+  private editFit(action: string): void {
+    if (action === "fit-commit") {
+      if (this.state && commitFitting(this.state, this.fitDraft)) this.fitDraft = copyDesign(this.state.fitting)
+      return
+    }
+    if (action.startsWith("fit-hull:")) {
+      this.fitDraft = { ...this.fitDraft, hullId: action.slice("fit-hull:".length) }
+      return
+    }
+    if (action.startsWith("fit-add:")) {
+      const componentId = action.slice("fit-add:".length)
+      this.fitDraft = { ...this.fitDraft, parts: [...this.fitDraft.parts, { slot: `p${this.fitDraft.parts.length}-${componentId}`, componentId }] }
+      return
+    }
+    if (action.startsWith("fit-drop:")) {
+      const slot = action.slice("fit-drop:".length)
+      this.fitDraft = { ...this.fitDraft, parts: this.fitDraft.parts.filter((part) => part.slot !== slot) }
+    }
+  }
+
+  private editEmpire(action: string): void {
+    const state = this.state
+    if (!state) return
+    const empire = state.empires.find((entry) => entry.isPlayer)
+    if (action.startsWith("research:")) {
+      state.research = selectProject(state.research, action.slice("research:".length), state.race)
+      if (empire) empire.research = state.research
+      return
+    }
+    if (action.startsWith("weight:")) {
+      const [, field, dir] = action.split(":")
+      if (!field || !TECH_FIELDS.includes(field as (typeof TECH_FIELDS)[number])) return
+      const key = field as (typeof TECH_FIELDS)[number]
+      const weights = { ...state.research.weights }
+      weights[key] = Math.max(0, (weights[key] ?? 0) + (dir === "1" ? 0.05 : -0.05))
+      const sum = TECH_FIELDS.reduce((total, entry) => total + (weights[entry] ?? 0), 0) || 1
+      for (const entry of TECH_FIELDS) weights[entry] = (weights[entry] ?? 0) / sum
+      state.research = { known: [...state.research.known], progress: { ...state.research.progress }, selected: { ...state.research.selected }, weights }
+      if (empire) empire.research = state.research
+      return
+    }
+    const colony = empire?.colonies[0]
+    if (!colony) return
+    if (action.startsWith("alloc:")) {
+      const [, key, dir] = action.split(":")
+      if (key !== "food" && key !== "industry" && key !== "research") return
+      const allocation = { ...colony.allocation }
+      allocation[key] = Math.max(0, allocation[key] + (dir === "1" ? 0.1 : -0.1))
+      colony.allocation = normalizeAllocation(allocation)
+      return
+    }
+    if (action.startsWith("queue-building:")) {
+      const id = action.slice("queue-building:".length)
+      const building = BUILDINGS.find((entry) => entry.id === id)
+      if (!building) return
+      if (building.techId && !state.research.known.includes(building.techId)) return
+      const owned = colony.buildings.find((entry) => entry.id === building.id)?.count ?? 0
+      if (owned >= building.limit || colony.stockpile.industry < building.cost) return
+      colony.queue.push({ id: `b-${building.id}-${colony.queue.length}`, kind: "building", targetId: building.id, cost: building.cost, spent: 0, duration: 1, elapsed: 0 })
+    }
+    if (action.startsWith("stance:")) {
+      const [, empireId, stance] = action.split(":")
+      if (!empireId || !isStance(stance)) return
+      state.relations = setStance(setStance(state.relations, "player", empireId, stance), empireId, "player", stance)
+    }
+  }
+
+  private queueShip(): void {
+    const state = this.state
+    const colony = state?.empires.find((empire) => empire.isPlayer)?.colonies[0]
+    if (!state || !colony) return
+    const design = deriveDesign(state.fitting, state.research.known)
+    if (!design.valid || colony.stockpile.industry < design.cost) return
+    colony.queue.push({ id: `s-${colony.queue.length}`, kind: "ship", targetId: state.fitting.id, cost: design.cost, spent: 0, duration: 1, elapsed: 0 })
   }
 
   private refreshPreview(): void {
@@ -290,6 +461,27 @@ export class Session {
     this.industryAtStart = homeBody(this.state).colony!.industry
     this.armed = false
   }
+}
+
+function customRace(): RaceDraft {
+  return {
+    id: "custom",
+    name: "Custom",
+    blurb: "A people assembled on the point scale.",
+    color: "#d7d1c5",
+    personality: "honor",
+    homeBias: "terran",
+    attributes: {},
+    specials: []
+  }
+}
+
+function copyDesign(design: ShipDesignDraft): ShipDesignDraft {
+  return { id: design.id, name: design.name, hullId: design.hullId, parts: design.parts.map((part) => ({ ...part })) }
+}
+
+function isStance(value: string | undefined): value is Stance {
+  return value === "peace" || value === "truce" || value === "trade" || value === "alliance" || value === "war"
 }
 
 function emptyIntent(): Intent {

@@ -1,4 +1,9 @@
 import { isColonySite } from "./catalog"
+import { BELT_CUTTER } from "./content/examples"
+import { raceById } from "./content/races"
+import { combatHull, resolveShot } from "./combat/volley"
+import { stepEmpires } from "./empire/strategic"
+import { deriveDesign } from "./ships/design"
 import {
   COLONY_COST,
   JUMP_PADDING,
@@ -17,6 +22,23 @@ import {
   playerShip
 } from "./space"
 import type { Intent, ShipState, UniverseState } from "./types"
+
+function sheetsFor(state: UniverseState) {
+  const sheets = []
+  for (const system of state.catalog) {
+    for (const body of system.bodies) {
+      sheets.push({
+        systemId: system.id,
+        bodyId: body.id,
+        kind: body.kind,
+        minerals: body.minerals,
+        habitability: body.habitability,
+        radius: body.radius
+      })
+    }
+  }
+  return sheets
+}
 
 function pushLog(state: UniverseState, text: string): void {
   state.log.unshift(text)
@@ -182,10 +204,10 @@ function pirateThink(state: UniverseState, pirate: ShipState, dt: number): void 
     pirate.speed += (8 - pirate.speed) * Math.min(1, dt)
   }
   integrate(pirate, dt)
-  if (gap < 40 && pirate.cooldown <= 0 && state.view !== "yard") {
-    pirate.cooldown = 1.15
-    player.hp = Math.max(0, player.hp - 8)
-    pushLog(state, `${pirate.name} rakes ${player.name}.`)
+  if (gap < 80 && pirate.cooldown <= 0 && state.view !== "yard") {
+    const shot = resolveShot(pirate, player, deriveDesign(BELT_CUTTER, []), 1, 1)
+    if (shot === "kill") pushLog(state, `${pirate.name} breaks ${player.name}.`)
+    else if (shot === "hit") pushLog(state, `${pirate.name} rakes ${player.name}.`)
   }
 }
 
@@ -193,22 +215,26 @@ function playerFire(state: UniverseState, dt: number): void {
   const player = playerShip(state)
   player.cooldown = Math.max(0, player.cooldown - dt)
   if (state.view === "yard" || player.cooldown > 0) return
+  const design = deriveDesign(state.fitting, state.research.known)
   let target: ShipState | null = null
-  let best = 46
+  let best = Infinity
   for (const ship of state.ships) {
     if (ship.faction !== "pirate" || ship.hp <= 0) continue
     const gap = distance(player.x, player.z, ship.x, ship.z)
-    if (gap < best && Math.abs(headingError(player, ship.x, ship.z)) < 0.55) {
+    if (gap < best) {
       target = ship
       best = gap
     }
   }
   if (!target) return
-  player.cooldown = 0.38
-  target.hp -= 12
+  const shot = resolveShot(player, target, design, state.race.shipAttack, state.race.shipDefense)
+  if (shot === "miss") return
   if (target.hp <= 0) {
+    const killed = target.name
     state.ships = state.ships.filter((ship) => ship.id !== target!.id)
-    pushLog(state, `${target.name} breaks apart.`)
+    pushLog(state, `${killed} breaks apart.`)
+  } else {
+    pushLog(state, `${player.name} hits ${target.name}.`)
   }
 }
 
@@ -277,6 +303,41 @@ export function tick(state: UniverseState, dt: number, intent: Intent): void {
     }
   }
 
+  const playerEmpire = state.empires.find((empire) => empire.isPlayer)
+  const queued = playerEmpire?.colonies[0]?.queue.map((job) => ({ ...job })) ?? []
+  const stepped = stepEmpires(state.empires, state.relations, sheetsFor(state), step, (empire) => (empire.isPlayer ? state.race : raceById(empire.raceId)))
+  state.empires = stepped.empires
+  state.relations = stepped.relations
+  const ruled = state.empires.find((empire) => empire.isPlayer)
+  if (ruled) {
+    state.research = ruled.research
+    const left = new Set(ruled.colonies[0]?.queue.map((job) => job.id) ?? [])
+    for (const job of queued) {
+      if (job.kind !== "ship" || left.has(job.id)) continue
+      const spot = bodyPosition(home, state.universeSeconds)
+      const fitted = deriveDesign(state.fitting, state.research.known)
+      const hull = fitted.valid ? combatHull(fitted, state.race.shipDefense) : { hp: 40, hpMax: 40, shield: 0, shieldMax: 0, armor: 0 }
+      state.ships.push({
+        id: `laid-${Math.floor(state.universeSeconds)}-${state.ships.length}`,
+        name: state.fitting.name,
+        hull: "starter",
+        faction: "player",
+        x: spot.x + home.radius + 14,
+        z: spot.z,
+        heading: 0.2,
+        speed: 0,
+        standing: "hold",
+        hp: hull.hp,
+        hpMax: hull.hpMax,
+        shield: hull.shield,
+        shieldMax: hull.shieldMax,
+        armor: hull.armor,
+        cooldown: 0
+      })
+      pushLog(state, `${state.fitting.name} cleared the ${home.name} yard.`)
+    }
+  }
+
   for (const system of state.catalog) {
     for (const body of system.bodies) {
       const colony = body.colony
@@ -287,6 +348,8 @@ export function tick(state: UniverseState, dt: number, intent: Intent): void {
       if (colony.build.progress < colony.build.time) continue
       colony.build = null
       const spot = bodyPosition(body, state.universeSeconds)
+      const fitted = deriveDesign(state.fitting, state.research.known)
+      const hull = fitted.valid ? combatHull(fitted, state.race.shipDefense) : { hp: 40, hpMax: 40, shield: 0, shieldMax: 0, armor: 0 }
       const scout: ShipState = {
         id: `scout-${system.id}`,
         name: `${system.name} Scout`,
@@ -297,8 +360,11 @@ export function tick(state: UniverseState, dt: number, intent: Intent): void {
         heading: 0.4,
         speed: 0,
         standing: "hold",
-        hp: 40,
-        hpMax: 40,
+        hp: hull.hp,
+        hpMax: hull.hpMax,
+        shield: hull.shield,
+        shieldMax: hull.shieldMax,
+        armor: hull.armor,
         cooldown: 0
       }
       if (system.id === state.currentSystemId) state.ships.push(scout)

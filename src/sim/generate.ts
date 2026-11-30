@@ -1,6 +1,13 @@
 import { BODY_LABEL } from "./catalog"
+import { POINT_FRIGATE } from "./content/examples"
+import { PRESET_RACES, raceById } from "./content/races"
+import type { RaceProfile } from "./domain"
+import { generateEmpires } from "./empire/generate"
+import { initialRelations } from "./diplomacy/relations"
 import { hashString, mulberry32, pick, range } from "./rng"
 import { bodyPosition } from "./space"
+import { combatHull } from "./combat/volley"
+import { deriveDesign } from "./ships/design"
 import type { BodyKind, BodyState, ShipState, StarClass, StoredSystem, UniverseState } from "./types"
 
 const SYLLABLES_A = ["Sol", "Ke", "Ar", "Vel", "Mir", "Tu", "Sa", "Or", "Ly", "Qa", "Bri", "Ner", "Hal", "Eo", "Ca"]
@@ -51,7 +58,7 @@ function craft(
   heading: number,
   hp: number
 ): ShipState {
-  return { id, name, hull, faction, x, z, heading, speed: 0, standing: "hold", hp, hpMax: hp, cooldown: 0 }
+  return { id, name, hull, faction, x, z, heading, speed: 0, standing: "hold", hp, hpMax: hp, shield: 0, shieldMax: 0, armor: 0, cooldown: 0 }
 }
 
 function starRadius(starClass: StarClass): number {
@@ -98,7 +105,7 @@ function makeSystem(id: string, name: string, starClass: StarClass, rng: () => n
   }
 }
 
-export function createUniverse(seed: string, commander: string, withTutorial: boolean): UniverseState {
+export function createUniverse(seed: string, commander: string, withTutorial: boolean, race: RaceProfile = PRESET_RACES[0]!): UniverseState {
   const trimmedSeed = seed.trim() || "solace"
   const rng = mulberry32(hashString(trimmedSeed))
   const home = makeSystem("home-system", starName(rng), pick(rng, HOME_STARS), rng, true)
@@ -115,6 +122,37 @@ export function createUniverse(seed: string, commander: string, withTutorial: bo
   const shipX = homeAt.x + homeWorld.radius + 11
   const shipZ = homeAt.z + 2
   const player = craft("player", "Long Watch", "starter", "player", shipX, shipZ, Math.atan2(neighborAt.x - shipX, neighborAt.z - shipZ), 100)
+  const chosen = raceById(race.id) ?? race
+  const fitting = { ...POINT_FRIGATE, parts: POINT_FRIGATE.parts.map((part) => ({ ...part })) }
+  const hull = combatHull(deriveDesign(fitting, []), chosen.shipDefense)
+  player.hp = hull.hp
+  player.hpMax = hull.hpMax
+  player.shield = hull.shield
+  player.shieldMax = hull.shieldMax
+  player.armor = hull.armor
+  const empires = generateEmpires(trimmedSeed, catalog.map((system) => ({
+    id: system.id,
+    name: system.name,
+    bodies: system.bodies.map((body) => ({
+      id: body.id,
+      kind: body.kind,
+      minerals: body.minerals,
+      habitability: body.habitability,
+      radius: body.radius
+    }))
+  })), chosen.id)
+  const playerEmpire = empires.find((empire) => empire.isPlayer)
+  if (playerEmpire) {
+    playerEmpire.raceId = chosen.id
+    playerEmpire.name = chosen.name
+    playerEmpire.personality = chosen.personality
+    const homeColony = playerEmpire.colonies[0]
+    if (homeColony) {
+      homeColony.bodyId = homeWorld.id
+      homeColony.systemId = home.id
+    }
+    playerEmpire.designs = [fitting]
+  }
 
   return {
     seed: trimmedSeed,
@@ -136,7 +174,12 @@ export function createUniverse(seed: string, commander: string, withTutorial: bo
     lastSurveyedId: null,
     tutorialStep: 0,
     tutorialDone: !withTutorial,
-    log: [`Expedition begun in the ${home.name} system. Lanes at the rim lead to three more stars.`]
+    log: [`Expedition begun in the ${home.name} system. ${chosen.name} on the point scale. Lanes at the rim lead onward.`],
+    race: chosen,
+    fitting,
+    research: playerEmpire?.research ?? { known: [], progress: {}, selected: {}, weights: { biology: 0.125, chemistry: 0.125, computers: 0.125, construction: 0.125, "force-fields": 0.125, physics: 0.125, power: 0.125, sociology: 0.125 } },
+    empires,
+    relations: initialRelations(empires)
   }
 }
 

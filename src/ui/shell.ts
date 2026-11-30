@@ -11,9 +11,13 @@ import {
   siteLine
 } from "../sim/catalog"
 import { COLONY_COST, SCOUT_COST, YARD_PADDING, findBody, formatClock, gatesFor, homeBody, inRange, playerShip } from "../sim/space"
+import { ATTRIBUTE_KEYS, PRESET_RACES, RACE_BUDGET, SPECIALS, compileRace, raceCost } from "../sim/content/races"
+import type { RaceDraft } from "../sim/content/races"
 import type { Standing, UniverseState } from "../sim/types"
+import type { ShipDesignDraft } from "../sim/domain"
 import type { BriefingView } from "../tutorial/briefing"
 import { PLANET_COLOR, STAR_COLOR } from "../render/placeholders"
+import { deskHtml, type DeskTab } from "./desk"
 
 export class Shell {
   private screen = ""
@@ -37,8 +41,20 @@ export class Shell {
     })
   }
 
-  showMenu(name: string, seed: string, canContinue: boolean, confirming: boolean): void {
+  showMenu(name: string, seed: string, canContinue: boolean, confirming: boolean, raceId = "human", custom: RaceDraft = defaultCustom(), useCustom = false): void {
     this.screen = "menu"
+    const compiled = compileRace(custom)
+    const customCost = raceCost(custom)
+    const presets = PRESET_RACES.map(
+      (race) => `<button data-action="race:${race.id}" type="button" class="${!useCustom && raceId === race.id ? "is-on" : ""}">${escapeAttr(race.name)} · ${race.cost}</button>`
+    ).join("")
+    const attributes = ATTRIBUTE_KEYS.map((key) => {
+      const level = custom.attributes[key] ?? 0
+      return `<span>${key} ${level} <button data-action="attr:${key}:-1" type="button">−</button><button data-action="attr:${key}:1" type="button">+</button></span>`
+    }).join(" ")
+    const specials = SPECIALS.map(
+      (entry) => `<button data-action="special:${entry.id}" type="button" class="${custom.specials.includes(entry.id) ? "is-on" : ""}">${escapeAttr(entry.name)} ${entry.cost}</button>`
+    ).join("")
     this.root.innerHTML = `
       <section class="menu">
         <div class="kicker">One galaxy</div>
@@ -48,6 +64,12 @@ export class Shell {
         <input id="commander" maxlength="24" value="${escapeAttr(name)}" />
         <label for="seed">Galaxy seed</label>
         <input id="seed" maxlength="40" value="${escapeAttr(seed)}" />
+        <div class="section-label">Race · budget ${RACE_BUDGET}</div>
+        <div class="race-row">${presets}</div>
+        <div class="section-label">Point-buy ${customCost}/${RACE_BUDGET}${compiled.ok ? "" : " over"}</div>
+        <div class="race-row">${attributes}</div>
+        <div class="race-row">${specials}</div>
+        <button data-action="use-custom" type="button" class="${useCustom ? "is-on" : ""}" ${compiled.ok ? "" : "disabled"}>Use this custom race</button>
         <div class="stack">
           <button data-action="random-seed" type="button">Roll a seed</button>
           <button data-action="begin-briefing" type="button">Begin with briefing</button>
@@ -122,6 +144,15 @@ export class Shell {
           <span id="where"></span>
           <span id="clock"></span>
         </div>
+        <nav class="ledger">
+          <button data-action="desk:race" type="button">Race</button>
+          <button data-action="desk:fit" type="button">Fit</button>
+          <button data-action="desk:research" type="button">Research</button>
+          <button data-action="desk:colony" type="button">Colony</button>
+          <button data-action="desk:map" type="button">Map</button>
+          <button data-action="desk:standings" type="button">Standings</button>
+        </nav>
+        <section id="desk" class="desk" hidden></section>
         <section class="card left" id="target">
           <h2 id="target-name"></h2>
           <div class="kind" id="target-kind"></div>
@@ -160,19 +191,24 @@ export class Shell {
       </div>`
   }
 
-  updatePlay(state: UniverseState, briefing: BriefingView | null): void {
+  updatePlay(state: UniverseState, briefing: BriefingView | null, desk: { tab: DeskTab | null; draft: ShipDesignDraft } | null = null): void {
     if (this.screen !== "playing") return
     const where = document.getElementById("where")
     const clock = document.getElementById("clock")
     if (!where || !clock) return
     const ship = playerShip(state)
-    where.textContent = `${state.systemName} · ${state.star.starClass} · ${ship.name} · hull ${Math.ceil(ship.hp)}/${ship.hpMax} · ${Math.round(ship.speed)} u/s · seed ${state.seed}`
+    where.textContent = `${state.systemName} · ${state.race.name} · ${ship.name} · hull ${Math.ceil(ship.hp)}/${ship.hpMax} · ${Math.round(ship.speed)} u/s · seed ${state.seed}`
     where.dataset.view = state.view
     clock.textContent = formatClock(state.universeSeconds)
 
     this.fillTarget(state)
     this.fillColony(state, ship.standing)
-    this.fillBriefing(briefing)
+    this.fillBriefing(desk?.tab ? null : briefing)
+    this.fillDesk(state, desk)
+    for (const tab of ["race", "fit", "research", "colony", "map", "standings"] as const) {
+      const button = this.root.querySelector(`button[data-action="desk:${tab}"]`)
+      if (button instanceof HTMLButtonElement) button.classList.toggle("is-on", desk?.tab === tab)
+    }
     const log = document.getElementById("log")
     if (log) log.textContent = state.log[0] ?? ""
   }
@@ -267,6 +303,18 @@ export class Shell {
     }
   }
 
+  private fillDesk(state: UniverseState, desk: { tab: DeskTab | null; draft: ShipDesignDraft } | null): void {
+    const node = document.getElementById("desk")
+    if (!(node instanceof HTMLElement)) return
+    if (!desk?.tab) {
+      node.hidden = true
+      node.innerHTML = ""
+      return
+    }
+    node.hidden = false
+    node.innerHTML = deskHtml(state, desk.tab, desk.draft)
+  }
+
   private fillBriefing(view: BriefingView | null): void {
     const card = document.getElementById("briefing")
     if (!(card instanceof HTMLElement)) return
@@ -284,6 +332,19 @@ export class Shell {
 function setText(id: string, text: string): void {
   const node = document.getElementById(id)
   if (node) node.textContent = text
+}
+
+function defaultCustom(): RaceDraft {
+  return {
+    id: "custom",
+    name: "Custom",
+    blurb: "A people assembled on the point scale.",
+    color: "#d7d1c5",
+    personality: "honor",
+    homeBias: "terran",
+    attributes: {},
+    specials: []
+  }
 }
 
 function escapeAttr(value: string): string {

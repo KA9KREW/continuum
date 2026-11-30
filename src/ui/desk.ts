@@ -1,0 +1,187 @@
+import { BODY_LABEL } from "../sim/catalog"
+import { BUILDINGS } from "../sim/content/buildings"
+import { COMPONENTS } from "../sim/content/components"
+import { HULLS } from "../sim/content/hulls"
+import { SPECIALS } from "../sim/content/races"
+import { techById, techsInField } from "../sim/content/techs"
+import { TECH_FIELDS, type ShipDesignDraft } from "../sim/domain"
+import { normalizeAllocation } from "../sim/colony/economy"
+import { relationBetween } from "../sim/diplomacy/relations"
+import { deriveDesign } from "../sim/ships/design"
+import { bodyPosition, distance, gatesFor, playerShip } from "../sim/space"
+import type { UniverseState } from "../sim/types"
+
+export type DeskTab = "race" | "fit" | "research" | "colony" | "map" | "standings"
+
+function esc(value: string): string {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+}
+
+function known(state: UniverseState, techId: string | null): boolean {
+  return techId == null || state.research.known.includes(techId)
+}
+
+export function deskHtml(state: UniverseState, tab: DeskTab, draft: ShipDesignDraft): string {
+  if (tab === "race") return racePage(state)
+  if (tab === "fit") return fitPage(state, draft)
+  if (tab === "research") return researchPage(state)
+  if (tab === "colony") return colonyPage(state)
+  if (tab === "map") return mapPage(state)
+  return standingsPage(state)
+}
+
+function racePage(state: UniverseState): string {
+  const race = state.race
+  const specials = race.specials.length ? race.specials.join(", ") : "none"
+  const scale = SPECIALS.map((entry) => `${esc(entry.name)} ${entry.cost >= 0 ? "+" : ""}${entry.cost}`).join(" · ")
+  return `
+    <div class="kicker">Race</div>
+    <h2>${esc(race.name)}</h2>
+    <p>${esc(race.blurb)}</p>
+    <p>Point cost ${race.cost}. Specials: ${esc(specials)}. Stored with this save.</p>
+    <p>The scale, so a custom people stays visible: ${scale}.</p>
+    <button data-action="desk:close" type="button">Close</button>`
+}
+
+function fitPage(state: UniverseState, draft: ShipDesignDraft): string {
+  const stats = deriveDesign(draft, state.research.known)
+  const hulls = HULLS.filter((hull) => known(state, hull.techId))
+    .map((hull) => `<button data-action="fit-hull:${hull.id}" type="button" class="${draft.hullId === hull.id ? "is-on" : ""}">${esc(hull.name)} ${hull.space}</button>`)
+    .join("")
+  const modules = COMPONENTS.filter((part) => known(state, part.techId))
+    .map((part) => `<button data-action="fit-add:${part.id}" type="button">${esc(part.name)} ${part.size}</button>`)
+    .join("")
+  const mounted = draft.parts
+    .map((part) => `<button data-action="fit-drop:${esc(part.slot)}" type="button">${esc(part.componentId)} ×</button>`)
+    .join("")
+  const readout = stats.valid
+    ? `Space ${stats.spaceUsed}/${stats.spaceMax}. Power ${stats.powerGenerated}/${stats.powerUsed} (${Math.round(stats.powerRatio * 100)}%). Weapons ${stats.weapons.length}. Shield ${Math.round(stats.shield)}. Armor ${Math.round(stats.armor)}. Speed ${stats.speed.toFixed(1)}.`
+    : stats.errors.join(" ")
+  return `
+    <div class="kicker">Fitting</div>
+    <h2>${esc(draft.name)}</h2>
+    <p class="${stats.valid ? "" : "bad"}">${esc(readout)}</p>
+    <div class="section-label">Hull</div>
+    <div class="actions">${hulls}</div>
+    <div class="section-label">Mounted</div>
+    <div class="actions">${mounted || "<span>Empty rack</span>"}</div>
+    <div class="section-label">Modules the known tech allows</div>
+    <div class="actions">${modules}</div>
+    <div class="actions">
+      <button data-action="fit-commit" type="button" ${stats.valid ? "" : "disabled"}>Commit fitting</button>
+      <button data-action="desk:close" type="button">Close</button>
+    </div>`
+}
+
+function researchPage(state: UniverseState): string {
+  const rows = TECH_FIELDS.map((field) => {
+    const selected = state.research.selected[field]
+    const tech = selected ? techById(selected) : null
+    const progress = tech ? (state.research.progress[tech.id] ?? 0) : 0
+    const weight = Math.round((state.research.weights[field] ?? 0) * 100)
+    const choices = techsInField(field)
+      .filter((entry) => !state.research.known.includes(entry.id))
+      .filter((entry) => !state.race.uncreative || !entry.optional)
+      .filter((entry) => entry.requires.every((id) => state.research.known.includes(id)))
+      .map((entry) => `<button data-action="research:${entry.id}" type="button" class="${selected === entry.id ? "is-on" : ""}">${esc(entry.name)}</button>`)
+      .join("")
+    const line = tech ? `${esc(tech.name)} ${progress.toFixed(0)}/${tech.cost}` : "No project"
+    return `
+      <article class="swatch">
+        <h3>${esc(field)} · ${weight}%</h3>
+        <p>${line}</p>
+        <div class="actions">
+          <button data-action="weight:${field}:-1" type="button">−</button>
+          <button data-action="weight:${field}:1" type="button">+</button>
+          ${choices}
+        </div>
+      </article>`
+  }).join("")
+  return `
+    <div class="kicker">Research</div>
+    <h2>${esc(state.race.name)} laboratories</h2>
+    <p>Eight fields. Points from the colonies arrive on the universe clock while you are at the helm. This starter still pauses when the pause menu is open.</p>
+    <div class="chart-grid">${rows}</div>
+    <button data-action="desk:close" type="button">Close</button>`
+}
+
+function colonyPage(state: UniverseState): string {
+  const colony = state.empires.find((empire) => empire.isPlayer)?.colonies[0]
+  if (!colony) return `<h2>No colony</h2><button data-action="desk:close" type="button">Close</button>`
+  const alloc = normalizeAllocation(colony.allocation)
+  const queue = colony.queue.map((job) => `<li>${esc(job.kind)} ${esc(job.targetId)} · ${job.spent.toFixed(0)}/${job.cost}</li>`).join("")
+  const buildings = BUILDINGS.filter((building) => known(state, building.techId))
+    .filter((building) => (colony.buildings.find((owned) => owned.id === building.id)?.count ?? 0) < building.limit)
+    .map((building) => `<button data-action="queue-building:${building.id}" type="button" ${colony.stockpile.industry >= building.cost ? "" : "disabled"}>${esc(building.name)} ${building.cost}</button>`)
+    .join("")
+  const ship = deriveDesign(state.fitting, state.research.known)
+  return `
+    <div class="kicker">Colony</div>
+    <h2>${esc(colony.bodyId)}</h2>
+    <p>Pop ${colony.population.toFixed(1)} / ${colony.maxPopulation.toFixed(1)}. Food ${colony.stockpile.food.toFixed(1)}. Industry ${colony.stockpile.industry.toFixed(1)}. Research ${colony.stockpile.research.toFixed(1)}. Pollution ${colony.pollution.toFixed(1)}. Morale ${colony.morale.toFixed(2)}.</p>
+    <p>Allocation food ${Math.round(alloc.food * 100)}% · industry ${Math.round(alloc.industry * 100)}% · research ${Math.round(alloc.research * 100)}%.</p>
+    <div class="actions">
+      <button data-action="alloc:food:1" type="button">Food +</button>
+      <button data-action="alloc:food:-1" type="button">Food −</button>
+      <button data-action="alloc:industry:1" type="button">Industry +</button>
+      <button data-action="alloc:industry:-1" type="button">Industry −</button>
+      <button data-action="alloc:research:1" type="button">Research +</button>
+      <button data-action="alloc:research:-1" type="button">Research −</button>
+    </div>
+    <div class="section-label">Queue</div>
+    <ul>${queue || "<li>Yard is clear.</li>"}</ul>
+    <div class="actions">
+      ${buildings}
+      <button data-action="queue-ship" type="button" ${ship.valid && colony.stockpile.industry >= ship.cost ? "" : "disabled"}>Lay ${esc(state.fitting.name)} (${Math.round(ship.cost)})</button>
+    </div>
+    <button data-action="desk:close" type="button">Close</button>`
+}
+
+function mapPage(state: UniverseState): string {
+  const ship = playerShip(state)
+  const bodies = state.bodies
+    .map((body) => {
+      const at = bodyPosition(body, state.universeSeconds)
+      const gap = distance(ship.x, ship.z, at.x, at.z)
+      return `<li>${esc(body.name)} · ${BODY_LABEL[body.kind]} · ${gap.toFixed(0)}</li>`
+    })
+    .join("")
+  const lanes = gatesFor(state)
+    .map((gate) => `<li>Lane to ${esc(gate.name)} · lane · ${distance(ship.x, ship.z, gate.x, gate.z).toFixed(0)}</li>`)
+    .join("")
+  const ships = state.ships
+    .map((other) => `<li>${esc(other.name)} · ${other.hull} · ${distance(ship.x, ship.z, other.x, other.z).toFixed(0)}</li>`)
+    .join("")
+  return `
+    <div class="kicker">Overview</div>
+    <h2>${esc(state.systemName)}</h2>
+    <p>Press M for the chart. This is the nearby list: name, type, distance.</p>
+    <div class="section-label">Bodies</div>
+    <ul>${bodies}</ul>
+    <div class="section-label">Lanes</div>
+    <ul>${lanes}</ul>
+    <div class="section-label">Ships</div>
+    <ul>${ships}</ul>
+    <button data-action="desk:close" type="button">Close</button>`
+}
+
+function standingsPage(state: UniverseState): string {
+  const rows = state.empires
+    .filter((empire) => !empire.isPlayer)
+    .map((empire) => {
+      const standing = relationBetween(state.relations, "player", empire.id)
+      const score = standing ? Math.round(standing.score) : 0
+      const stance = standing?.stance ?? "peace"
+      const choices = (["peace", "truce", "trade", "alliance", "war"] as const)
+        .map((next) => `<button data-action="stance:${empire.id}:${next}" type="button" class="${stance === next ? "is-on" : ""}">${next}</button>`)
+        .join("")
+      return `<article class="swatch"><h3>${esc(empire.name)}</h3><p>${esc(empire.personality)} · ${stance} · ${score}</p><div class="actions">${choices}</div></article>`
+    })
+    .join("")
+  return `
+    <div class="kicker">Standings</div>
+    <h2>Other empires</h2>
+    <p>Stance and score come from the diplomacy rules. A choice here is an order, not a wish.</p>
+    <div class="chart-grid">${rows}</div>
+    <button data-action="desk:close" type="button">Close</button>`
+}

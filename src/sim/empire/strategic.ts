@@ -1,4 +1,4 @@
-import type { ColonySheet, Empire, Relation } from "../domain"
+import type { ColonySheet, Empire, RaceProfile, Relation } from "../domain"
 import { raceById } from "../content/races"
 import { stepColony } from "../colony/economy"
 import { desireWar, driftRelations, setStance } from "../diplomacy/relations"
@@ -31,12 +31,18 @@ function cloneEmpire(empire: Empire): Empire {
   }
 }
 
-export function stepEmpires(empires: readonly Empire[], relations: readonly Relation[], sheets: readonly ColonySheet[], dtSeconds: number): EmpireStep {
+export function stepEmpires(
+  empires: readonly Empire[],
+  relations: readonly Relation[],
+  sheets: readonly ColonySheet[],
+  dtSeconds: number,
+  raceOf: (empire: Empire) => RaceProfile | null = (empire) => raceById(empire.raceId)
+): EmpireStep {
   const events: string[] = []
   let nextRelations = driftRelations(relations, dtSeconds)
   const nextEmpires = empires.map((empire) => {
     const copy = cloneEmpire(empire)
-    const race = raceById(copy.raceId)
+    const race = raceOf(copy)
     if (!race) return copy
     let researchPoints = 0
     copy.colonies = copy.colonies.map((colony) => {

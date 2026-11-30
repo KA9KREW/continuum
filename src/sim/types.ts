@@ -1,3 +1,5 @@
+import type { Empire, RaceProfile, Relation, ResearchState, ShipDesignDraft } from "./domain"
+
 export type StarClass =
   | "O"
   | "B"
@@ -67,6 +69,9 @@ export interface ShipState {
   standing: Standing
   hp: number
   hpMax: number
+  shield: number
+  shieldMax: number
+  armor: number
   cooldown: number
 }
 
@@ -105,6 +110,11 @@ export interface UniverseState {
   tutorialStep: number
   tutorialDone: boolean
   log: string[]
+  race: RaceProfile
+  fitting: ShipDesignDraft
+  research: ResearchState
+  empires: Empire[]
+  relations: Relation[]
 }
 
 export interface Intent {

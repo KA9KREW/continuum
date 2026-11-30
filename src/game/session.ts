@@ -173,7 +173,7 @@ export class Session {
       this.standingsPick = this.standingsPick === id ? null : id
       return
     }
-    if (action.startsWith("standings-queue:") || action.startsWith("standings-bombard:") || action.startsWith("standings-yard:")) {
+    if (action.startsWith("standings-queue:") || action.startsWith("standings-bombard:") || action.startsWith("standings-yard:") || action.startsWith("standings-lane:")) {
       this.chooseColony(action)
       return
     }
@@ -411,6 +411,14 @@ export class Session {
       state.selectedId = held.bodyId
       this.standingsPick = null
       this.desk = "colony"
+      return
+    }
+    if (action.startsWith("standings-lane:")) {
+      if (choice.kind !== "system" || !choice.jump) return
+      state.selectedId = `gate:${choice.jump}`
+      this.standingsPick = null
+      this.desk = null
+      this.pending.jump = true
       return
     }
     if (choice.kind !== "attack") return

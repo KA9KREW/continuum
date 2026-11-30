@@ -1,6 +1,6 @@
 import type { ColonyEconomy } from "./domain"
 import { relationBetween } from "./diplomacy/relations"
-import { SURVEY_PADDING, YARD_PADDING, inRange } from "./space"
+import { JUMP_PADDING, SURVEY_PADDING, YARD_PADDING, distance, gatesFor, inRange, playerShip } from "./space"
 import type { UniverseState } from "./types"
 
 function bodyOf(state: UniverseState, colony: ColonyEconomy) {
@@ -49,14 +49,29 @@ export function coloniesOwnedBy(state: UniverseState, empireId: string): string[
 
 export type ColonyChoice =
   | { kind: "queue"; name: string; system: string; habitat: string; battery: string }
-  | { kind: "system"; name: string; system: string }
+  | { kind: "system"; name: string; system: string; jump?: string }
   | { kind: "attack"; name: string; system: string; habitat: string; battery: string; bombard: boolean; setDown: boolean }
   | { kind: "peace"; name: string; system: string; habitat: string; battery: string; owner: string }
 
-/** What choosing this colony can open. Out of system, the name and the system only. */
+/** Target system id when jump() would take that lane: briefing finished, and the ship inside the same padding. */
+function laneTarget(state: UniverseState, systemId: string): string | undefined {
+  if (!state.tutorialDone || systemId === state.currentSystemId) return undefined
+  const gate = gatesFor(state).find((entry) => entry.id === systemId)
+  if (!gate) return undefined
+  const ship = playerShip(state)
+  if (distance(ship.x, ship.z, gate.x, gate.z) > JUMP_PADDING) return undefined
+  return gate.id
+}
+
+/** What choosing this colony can open. Out of system, the name and the system, plus Take the lane when that gate is in range. */
 export function colonyChoice(state: UniverseState, colony: ColonyEconomy): ColonyChoice {
   const facts = describeColony(state, colony)
-  if (colony.systemId !== state.currentSystemId) return { kind: "system", name: facts.name, system: facts.where }
+  if (colony.systemId !== state.currentSystemId) {
+    const jump = laneTarget(state, colony.systemId)
+    return jump
+      ? { kind: "system", name: facts.name, system: facts.where, jump }
+      : { kind: "system", name: facts.name, system: facts.where }
+  }
   const detail = { name: facts.name, system: facts.where, habitat: facts.habitat, battery: facts.battery }
   const player = state.empires.find((empire) => empire.isPlayer)
   if (player && colony.ownerId === player.id) return { kind: "queue", ...detail }

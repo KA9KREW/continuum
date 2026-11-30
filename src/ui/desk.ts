@@ -248,7 +248,10 @@ function trainingMark(research: ResearchState): string {
 
 function choiceRow(state: UniverseState, colony: ColonyEconomy): string {
   const choice: ColonyChoice = colonyChoice(state, colony)
-  if (choice.kind === "system") return `<li>${esc(choice.name)} · ${esc(choice.system)}</li>`
+  if (choice.kind === "system") {
+    const lane = choice.jump ? ` <button data-action="standings-lane:${colony.id}" type="button">Take the lane</button>` : ""
+    return `<li>${esc(choice.name)} · ${esc(choice.system)}${lane}</li>`
+  }
   const detail = `${choice.name} · ${choice.system} · habitat ${choice.habitat} · ${choice.battery}`
   if (choice.kind === "queue") return `<li>${esc(detail)} <button data-action="standings-queue:${colony.id}" type="button">Queue</button></li>`
   if (choice.kind === "attack") {

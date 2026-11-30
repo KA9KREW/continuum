@@ -301,7 +301,8 @@ export class Shell {
         "target-facts",
         `Orbit ${body.orbitAu.toFixed(2)} AU. Habitability ${body.habitability} (${habitabilityBand(body.habitability)}). Minerals ${body.minerals} (${mineralBand(body.minerals)}). ${siteLine(body.kind)}`
       )
-      if (colonize instanceof HTMLButtonElement && isColonySite(body.kind) && !body.colony) {
+      const held = state.empires.some((empire) => empire.colonies.some((colony) => colony.systemId === state.currentSystemId && colony.bodyId === body.id))
+      if (colonize instanceof HTMLButtonElement && isColonySite(body.kind) && !body.colony && !held) {
         colonize.hidden = false
         colonize.textContent = `Found colony (${COLONY_COST})`
       }
@@ -313,9 +314,25 @@ export class Shell {
     if (!(card instanceof HTMLElement)) return
     const home = homeBody(state)
     const selected = findBody(state, state.selectedId)
-    const colonyBody = selected?.colony ? selected : state.bodies.some((body) => body.id === home.id) && (state.view === "yard" || state.selectedId === home.id) ? home : null
-    card.hidden = !colonyBody?.colony
-    if (!colonyBody?.colony) return
+    const held = selected ? state.empires.some((empire) => empire.colonies.some((colony) => colony.systemId === state.currentSystemId && colony.bodyId === selected.id)) : false
+    const colonyBody = selected?.colony ? selected : held && selected ? selected : state.bodies.some((body) => body.id === home.id) && (state.view === "yard" || state.selectedId === home.id) ? home : null
+    card.hidden = !colonyBody || (!colonyBody.colony && !held)
+    if (!colonyBody) return
+    if (!colonyBody.colony) {
+      setText("colony-name", colonyBody.name)
+      setText("colony-facts", "Occupied colony. Set down in yard range to take the pad.")
+      const queue = document.getElementById("queue-btn")
+      if (queue instanceof HTMLButtonElement) queue.hidden = true
+      const meter = document.getElementById("build-meter")
+      if (meter instanceof HTMLElement) meter.hidden = true
+      const yard = document.getElementById("yard-btn")
+      if (yard instanceof HTMLButtonElement) {
+        yard.hidden = !inRange(state, colonyBody, YARD_PADDING)
+        yard.textContent = "Set down"
+        yard.disabled = false
+      }
+      return
+    }
     setText("colony-name", colonyBody.name)
     const build = colonyBody.colony.build
     const scoutOut = state.ships.some((ship) => ship.hull === "scout") || state.catalog.some((system) => system.ships.some((ship) => ship.hull === "scout"))

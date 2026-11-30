@@ -1,7 +1,7 @@
 import { runProduction } from "./away"
 import { isColonySite } from "./catalog"
 import { BELT_CUTTER } from "./content/examples"
-import { bombard, isFleetShip, stepLocalFight } from "./combat/encounter"
+import { bombard, claimFallenColony, isFleetShip, stepLocalFight } from "./combat/encounter"
 import { foundOutpost } from "./empire/generate"
 import { catchPlayerFollow } from "./empire/strategic"
 import { combatHull, resolveShot } from "./combat/volley"
@@ -23,7 +23,7 @@ import {
   inRange,
   playerShip
 } from "./space"
-import type { Intent, ShipState, UniverseState } from "./types"
+import type { BodyState, Intent, ShipState, UniverseState } from "./types"
 
 function pushLog(state: UniverseState, text: string): void {
   state.log.unshift(text)
@@ -99,26 +99,134 @@ function keepOffSurfaces(state: UniverseState, ship: ShipState): void {
   }
 }
 
+function isColonyPad(state: UniverseState, body: BodyState): boolean {
+  if (body.colony) return true
+  return state.empires.some((empire) => empire.colonies.some((colony) => colony.systemId === state.currentSystemId && colony.bodyId === body.id))
+}
+
+function playerOwns(state: UniverseState, bodyId: string): boolean {
+  return state.empires.find((empire) => empire.isPlayer)?.colonies.some((colony) => colony.systemId === state.currentSystemId && colony.bodyId === bodyId) ?? false
+}
+
+function ensureLedger(body: BodyState): void {
+  if (body.colony) return
+  body.colony = { industry: 0, ratePerMinute: 0, habitatHp: 80, habitatMax: 80, garrison: 2, build: null }
+}
+
 function tryYard(state: UniverseState): void {
   if (state.view === "yard") {
     state.view = "helm"
+    pads.delete(state)
     pushLog(state, "Back aboard Long Watch.")
     return
   }
   const selected = findBody(state, state.selectedId)
   const pad =
-    selected?.colony && inRange(state, selected, YARD_PADDING)
+    selected && isColonyPad(state, selected) && inRange(state, selected, YARD_PADDING)
       ? selected
-      : (state.bodies.find((body) => body.colony && inRange(state, body, YARD_PADDING)) ?? null)
+      : (state.bodies.find((body) => isColonyPad(state, body) && inRange(state, body, YARD_PADDING)) ?? null)
   if (!pad) {
     const home = homeBody(state)
     const here = state.bodies.some((body) => body.id === home.id)
     pushLog(state, here ? `Too far from ${home.name} to set down.` : `The yard is in the ${homeSystemName(state)} system.`)
     return
   }
+  ensureLedger(pad)
   state.view = "yard"
   state.selectedId = pad.id
+  pads.delete(state)
   pushLog(state, `Set down on the ${pad.name} pad.`)
+}
+
+interface PadTrooper {
+  hp: number
+  cooldown: number
+}
+
+const pads = new WeakMap<UniverseState, PadTrooper>()
+const TROOPER_HP = 8
+
+function pawn(id: string, name: string, faction: ShipState["faction"], x: number, z: number, heading: number, hp: number): ShipState {
+  return {
+    id,
+    name,
+    hull: faction === "player" ? "starter" : "pirate",
+    faction,
+    x,
+    z,
+    heading,
+    speed: 0,
+    standing: "hold",
+    hp,
+    hpMax: Math.max(1, hp),
+    shield: 0,
+    shieldMax: 0,
+    armor: 0,
+    cooldown: 0
+  }
+}
+
+function leavePad(state: UniverseState): void {
+  pads.delete(state)
+  state.view = "helm"
+}
+
+/** One trooper on an unowned pad. Own yards do not fight. */
+export function stepPadRaid(state: UniverseState, step: number): void {
+  if (state.view !== "yard" || !state.tutorialDone) return
+  const body = findBody(state, state.selectedId)
+  if (!body?.colony || playerOwns(state, body.id)) {
+    pads.delete(state)
+    return
+  }
+  if (body.colony.habitatHp <= 0) {
+    claimFallenColony(state)
+    leavePad(state)
+    pushLog(state, "Back aboard Long Watch.")
+    return
+  }
+  let trooper = pads.get(state)
+  if (!trooper) {
+    trooper = { hp: TROOPER_HP, cooldown: 0 }
+    pads.set(state, trooper)
+  }
+  trooper.cooldown -= step
+  if (trooper.cooldown > 0) return
+  trooper.cooldown = 0.45
+  const design = deriveDesign(state.fitting, state.research.known)
+  const gun = design.valid && design.weapons.length > 0 ? design : deriveDesign(BELT_CUTTER, [])
+  const heading = state.yardHeading
+  const aheadX = state.yardX + Math.sin(heading) * 8
+  const aheadZ = state.yardZ + Math.cos(heading) * 8
+  const garrison = body.colony.garrison
+  const attacker = pawn("trooper", "Trooper", "player", state.yardX, state.yardZ, heading, trooper.hp)
+  if (garrison > 0) {
+    const defender = pawn("garrison", "Garrison", "pirate", aheadX, aheadZ, heading + Math.PI, garrison * 4)
+    resolveShot(attacker, defender, gun, state.race.shipAttack, 1)
+    body.colony.garrison = Math.max(0, Math.ceil(defender.hp / 4))
+  } else {
+    const defender = pawn("habitat", body.name, "pirate", aheadX, aheadZ, heading + Math.PI, body.colony.habitatHp)
+    resolveShot(attacker, defender, gun, state.race.shipAttack, 1)
+    body.colony.habitatHp = Math.max(0, defender.hp)
+  }
+  if (garrison > 0) {
+    const reply = pawn("garrison", "Garrison", "pirate", aheadX, aheadZ, heading + Math.PI, garrison)
+    const soldier = pawn("trooper", "Trooper", "player", state.yardX, state.yardZ, heading, trooper.hp)
+    resolveShot(reply, soldier, deriveDesign(BELT_CUTTER, []), 1, 1)
+    trooper.hp = Math.max(0, soldier.hp)
+  } else {
+    trooper.hp = Math.max(0, trooper.hp - 2)
+  }
+  if (trooper.hp <= 0) {
+    leavePad(state)
+    pushLog(state, "The trooper falls. You are back aboard.")
+    return
+  }
+  if (body.colony.habitatHp <= 0) {
+    claimFallenColony(state)
+    leavePad(state)
+    pushLog(state, "Back aboard Long Watch.")
+  }
 }
 
 function headingError(ship: ShipState, x: number, z: number): number {
@@ -366,6 +474,7 @@ export function tick(state: UniverseState, dt: number, intent: Intent): void {
   }
   commitSystem(state)
 
+  if (state.view === "yard") stepPadRaid(state, step)
   if (state.view === "yard") {
     state.yardHeading += intent.turn * 1.8 * step
     if (intent.thrust !== 0) {

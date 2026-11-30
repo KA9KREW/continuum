@@ -4,7 +4,7 @@ import { raceById } from "../content/races"
 import type { Empire, Fleet } from "../domain"
 import { hashString } from "../rng"
 import { deriveDesign } from "../ships/design"
-import { playerShip } from "../space"
+import { homeBody, playerShip } from "../space"
 import type { ShipState, UniverseState } from "../types"
 import type { BattleShip, BattleState, DesignStats } from "../domain"
 import { createBattle, stepBattle } from "./battle"
@@ -25,6 +25,7 @@ interface LocalFight {
   announced: boolean
   mates: Mate[]
   lostMates: string[]
+  batteryDown: boolean
 }
 
 const fights = new WeakMap<UniverseState, LocalFight>()
@@ -213,15 +214,61 @@ function removeHull(state: UniverseState, fleetId: string, designId: string): vo
   pushLog(state, `${name} is lost.`)
 }
 
+const BATTERY_ID = "battery-home"
+const COVER = 320
+
+function cover(design: DesignStats, damage: number): DesignStats {
+  for (const weapon of design.weapons) {
+    weapon.profile.arc = Math.PI * 2
+    weapon.profile.range = COVER
+    weapon.profile.damage = damage
+  }
+  design.speed = 0
+  design.accel = 0
+  design.turn = 0
+  return design
+}
+
+/** Missile base if the home colony finished one. Otherwise the garrison's lighter bolt volley. */
+function homeBattery(state: UniverseState): { name: string; design: DesignStats } | null {
+  const colony = state.empires.find((entry) => entry.isPlayer)?.colonies[0]
+  if (!colony || colony.systemId !== state.currentSystemId) return null
+  const bases = colony.buildings.find((entry) => entry.id === "missile-base")?.count ?? 0
+  if (bases > 0) {
+    const design = cover(
+      deriveDesign(
+        { id: "battery", name: "Missile Base", hullId: "frigate", parts: [{ slot: "gun", componentId: "nuclear-missile" }] },
+        ["chemistry-nuclear-missile"]
+      ),
+      20
+    )
+    design.structure = 48 * bases
+    return { name: "Missile Base", design }
+  }
+  const garrison = homeBody(state).colony?.garrison ?? 0
+  if (garrison <= 0) return null
+  const design = cover(
+    deriveDesign(
+      { id: "battery", name: "Garrison", hullId: "frigate", parts: [{ slot: "gun", componentId: "neutron-blaster" }] },
+      ["physics-neutron-blaster"]
+    ),
+    6
+  )
+  design.structure = 8 + garrison * 4
+  return { name: "Garrison", design }
+}
+
 function ensureBattle(state: UniverseState, empire: Empire, fleet: Fleet, design: DesignStats, killed: readonly string[], mates: readonly Mate[]): BattleState {
   const existing = fights.get(state)
   const lost = existing?.lostMates ?? []
   const mateIds = mates.filter((mate) => !lost.includes(mate.id)).map((mate) => mate.id)
-  const wanted = [state.playerShipId, ...shipIds(fleet, killed), ...mateIds]
+  const battery = existing?.batteryDown ? null : homeBattery(state)
+  const wanted = [state.playerShipId, ...shipIds(fleet, killed), ...mateIds, ...(battery ? [BATTERY_ID] : [])]
   const present = new Set(existing?.battle.ships.map((ship) => ship.id) ?? [])
   const aliveFit = existing?.battle.ships.filter((ship) => ship.alive).every((ship) => wanted.includes(ship.id)) ?? false
   const matesFit = mateIds.every((id) => present.has(id))
-  if (existing && existing.fleetId === fleet.id && aliveFit && matesFit) return existing.battle
+  const haveBattery = existing?.battle.ships.some((ship) => ship.id === BATTERY_ID && ship.alive) ?? false
+  if (existing && existing.fleetId === fleet.id && aliveFit && matesFit && haveBattery === Boolean(battery)) return existing.battle
   const player = playerShip(state)
   const playerDesign = deriveDesign(state.fitting, state.research.known)
   const fitted = playerDesign.valid && playerDesign.weapons.length > 0 ? playerDesign : design
@@ -263,9 +310,31 @@ function ensureBattle(state: UniverseState, empire: Empire, fleet: Fleet, design
         shipAttack: state.race.shipAttack,
         shipDefense: state.race.shipDefense
       }
-    })
+    }),
+    ...(battery
+      ? [
+          {
+            id: BATTERY_ID,
+            name: battery.name,
+            empireId: "player",
+            x: player.x,
+            z: player.z,
+            heading: player.heading,
+            design: battery.design,
+            shipAttack: 1,
+            shipDefense: 1
+          }
+        ]
+      : [])
   ]
   const battle = createBattle(hashString(fleet.id), spawns)
+  const mounted = battle.ships.find((ship) => ship.id === BATTERY_ID)
+  if (mounted) {
+    mounted.maxSpeed = 0
+    mounted.accel = 0
+    mounted.turnRate = 0
+    mounted.speed = 0
+  }
   for (const battleShip of battle.ships) {
     const world = battleShip.id === player.id ? player : state.ships.find((ship) => ship.id === battleShip.id)
     if (world) adopt(battleShip, world)
@@ -276,7 +345,8 @@ function ensureBattle(state: UniverseState, empire: Empire, fleet: Fleet, design
     killed: [...killed],
     announced: existing?.fleetId === fleet.id ? existing.announced : false,
     mates: [...mates],
-    lostMates: existing?.fleetId === fleet.id ? [...existing.lostMates] : []
+    lostMates: existing?.fleetId === fleet.id ? [...existing.lostMates] : [],
+    batteryDown: existing?.fleetId === fleet.id ? existing.batteryDown : false
   }
   fights.set(state, fight)
   return battle
@@ -317,6 +387,8 @@ export function stepLocalFight(state: UniverseState, dt: number, playerFiring: b
   if (current) current.announced = true
   const player = playerShip(state)
   const pose = { x: player.x, z: player.z, heading: player.heading }
+  const batteryShip = battle.ships.find((ship) => ship.id === BATTERY_ID)
+  const batteryAnchor = batteryShip ? { x: batteryShip.x, z: batteryShip.z } : null
   for (const battleShip of battle.ships) {
     const world = battleShip.id === player.id ? player : state.ships.find((ship) => ship.id === battleShip.id)
     if (!world) continue
@@ -339,6 +411,12 @@ export function stepLocalFight(state: UniverseState, dt: number, playerFiring: b
     player.hp = Math.max(0, playerBattle.structure)
     player.shield = Math.max(0, playerBattle.shield)
     player.armor = Math.max(0, playerBattle.armor)
+  }
+  if (batteryShip && batteryAnchor) {
+    batteryShip.x = batteryAnchor.x
+    batteryShip.z = batteryAnchor.z
+    batteryShip.speed = 0
+    if (!batteryShip.alive && current) current.batteryDown = true
   }
   const gone: string[] = []
   for (const battleShip of battle.ships) {
@@ -374,4 +452,11 @@ export function stepLocalFight(state: UniverseState, dt: number, playerFiring: b
     return
   }
   if (player.hp <= 0) fights.delete(state)
+}
+
+/** The home colony's battery, if this fight is in the home system and the battery is still up. */
+export function colonyBattery(state: UniverseState): { id: string; empireId: string } | null {
+  const ship = fights.get(state)?.battle.ships.find((entry) => entry.id === BATTERY_ID && entry.alive)
+  if (!ship) return null
+  return { id: ship.id, empireId: ship.empireId }
 }

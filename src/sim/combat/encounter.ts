@@ -32,7 +32,8 @@ function pushLog(state: UniverseState, text: string): void {
 function designFor(empire: Empire): DesignStats {
   const draft = empire.designs[0]
   const fitted = draft ? deriveDesign(draft, empire.research.known) : null
-  if (fitted?.valid && fitted.weapons.length > 0) return fitted
+  const projectile = fitted?.weapons.some((weapon) => weapon.profile.mode === "missile" || weapon.profile.mode === "torpedo")
+  if (fitted?.valid && projectile && fitted.pd) return fitted
   return deriveDesign(RAIDER, RAIDER_TECH)
 }
 

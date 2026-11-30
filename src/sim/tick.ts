@@ -1,6 +1,7 @@
 import { runProduction } from "./away"
 import { isColonySite } from "./catalog"
 import { BELT_CUTTER } from "./content/examples"
+import { isFleetShip, stepLocalFight } from "./combat/encounter"
 import { combatHull, resolveShot } from "./combat/volley"
 import { deriveDesign } from "./ships/design"
 import {
@@ -132,7 +133,7 @@ function commitSystem(state: UniverseState): void {
   system.bodies = state.bodies
   system.star = state.star
   system.name = state.systemName
-  system.ships = state.ships.filter((ship) => ship.id !== state.playerShipId)
+  system.ships = state.ships.filter((ship) => ship.id !== state.playerShipId && !isFleetShip(ship.id))
 }
 
 function jump(state: UniverseState): void {
@@ -201,7 +202,7 @@ function playerFire(state: UniverseState, dt: number): void {
   let target: ShipState | null = null
   let best = Infinity
   for (const ship of state.ships) {
-    if (ship.faction !== "pirate" || ship.hp <= 0) continue
+    if (ship.faction !== "pirate" || ship.hp <= 0 || isFleetShip(ship.id)) continue
     const gap = distance(player.x, player.z, ship.x, ship.z)
     if (gap < best) {
       target = ship
@@ -325,6 +326,7 @@ export function tick(state: UniverseState, dt: number, intent: Intent): void {
   const driving = state.view !== "yard" && (Math.abs(intent.thrust) > 0 || Math.abs(intent.turn) > 0)
   for (const ship of state.ships) {
     const isPlayer = ship.id === state.playerShipId
+    if (isFleetShip(ship.id)) continue
     if (ship.faction === "pirate") {
       pirateThink(state, ship, step)
     } else if (isPlayer && driving) {
@@ -338,6 +340,7 @@ export function tick(state: UniverseState, dt: number, intent: Intent): void {
     keepOffSurfaces(state, ship)
   }
 
+  stepLocalFight(state, step, intent.fire)
   if (intent.fire) playerFire(state, step)
   else playerShip(state).cooldown = Math.max(0, playerShip(state).cooldown - step)
 

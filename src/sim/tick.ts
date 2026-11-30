@@ -171,6 +171,67 @@ function leavePad(state: UniverseState): void {
   state.view = "helm"
 }
 
+function groundGun() {
+  const design = deriveDesign(BELT_CUTTER, [])
+  const weapon = design.weapons[0]
+  if (weapon) weapon.profile = { ...weapon.profile, damage: Math.max(1, Math.floor(weapon.profile.damage / 2)) }
+  return design
+}
+
+function launchSpareBoat(state: UniverseState): void {
+  const player = playerShip(state)
+  player.hp = player.hpMax
+  player.speed = 0
+  const pad = state.bodies.find((body) => body.colony) ?? state.bodies[1]
+  if (pad) {
+    const spot = bodyPosition(pad, state.universeSeconds)
+    player.x = spot.x + pad.radius + 12
+    player.z = spot.z
+  }
+  pushLog(state, "The hull fails. A spare boat launches over the nearest colony.")
+}
+
+/** Push the ship just past yard range. The pad fight keeps going; the guns do not. */
+function driveOff(state: UniverseState, body: BodyState): void {
+  const ship = playerShip(state)
+  const at = bodyPosition(body, state.universeSeconds)
+  let dx = ship.x - at.x
+  let dz = ship.z - at.z
+  const gap = Math.hypot(dx, dz)
+  if (gap < 0.001) {
+    dx = 1
+    dz = 0
+  }
+  const limit = body.radius + YARD_PADDING + 1
+  const scale = limit / (gap < 0.001 ? 1 : gap)
+  ship.x = at.x + dx * scale
+  ship.z = at.z + dz * scale
+  ship.speed = 0
+}
+
+function rakeOrbit(state: UniverseState, body: BodyState): void {
+  const ship = playerShip(state)
+  const gunner = pawn("garrison", "Garrison", "pirate", 0, 0, 0, 8)
+  const hull = pawn("orbit", ship.name, "player", 0, 8, Math.PI, ship.hp)
+  hull.hpMax = Math.max(1, ship.hpMax)
+  hull.shield = ship.shield
+  hull.shieldMax = ship.shieldMax
+  hull.armor = ship.armor
+  const before = ship.hp
+  resolveShot(gunner, hull, groundGun(), 1, 1)
+  ship.hp = Math.max(0, hull.hp)
+  ship.shield = Math.max(0, hull.shield)
+  ship.armor = Math.max(0, hull.armor)
+  if (ship.hp <= 0) {
+    launchSpareBoat(state)
+    return
+  }
+  if (ship.hp < before) {
+    driveOff(state, body)
+    pushLog(state, "Pad guns drive the ship off.")
+  }
+}
+
 /** One trooper on an unowned pad. Own yards do not fight. */
 export function stepPadRaid(state: UniverseState, step: number): void {
   if (state.view !== "yard" || !state.tutorialDone) return
@@ -212,8 +273,9 @@ export function stepPadRaid(state: UniverseState, step: number): void {
   if (garrison > 0) {
     const reply = pawn("garrison", "Garrison", "pirate", aheadX, aheadZ, heading + Math.PI, garrison)
     const soldier = pawn("trooper", "Trooper", "player", state.yardX, state.yardZ, heading, trooper.hp)
-    resolveShot(reply, soldier, deriveDesign(BELT_CUTTER, []), 1, 1)
+    const landed = resolveShot(reply, soldier, deriveDesign(BELT_CUTTER, []), 1, 1)
     trooper.hp = Math.max(0, soldier.hp)
+    if ((landed === "hit" || landed === "kill") && inRange(state, body, YARD_PADDING)) rakeOrbit(state, body)
   } else {
     trooper.hp = Math.max(0, trooper.hp - 2)
   }
@@ -460,18 +522,7 @@ export function tick(state: UniverseState, dt: number, intent: Intent): void {
   if (intent.fire) playerFire(state, step)
   else playerShip(state).cooldown = Math.max(0, playerShip(state).cooldown - step)
 
-  const player = playerShip(state)
-  if (player.hp <= 0) {
-    player.hp = player.hpMax
-    player.speed = 0
-    const pad = state.bodies.find((body) => body.colony) ?? state.bodies[1]
-    if (pad) {
-      const spot = bodyPosition(pad, state.universeSeconds)
-      player.x = spot.x + pad.radius + 12
-      player.z = spot.z
-    }
-    pushLog(state, "The hull fails. A spare boat launches over the nearest colony.")
-  }
+  if (playerShip(state).hp <= 0) launchSpareBoat(state)
   commitSystem(state)
 
   if (state.view === "yard") stepPadRaid(state, step)

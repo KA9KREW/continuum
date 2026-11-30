@@ -2,6 +2,7 @@ import { runProduction } from "./away"
 import { isColonySite } from "./catalog"
 import { BELT_CUTTER } from "./content/examples"
 import { isFleetShip, stepLocalFight } from "./combat/encounter"
+import { foundOutpost } from "./empire/generate"
 import { catchPlayerFollow } from "./empire/strategic"
 import { combatHull, resolveShot } from "./combat/volley"
 import { deriveDesign } from "./ships/design"
@@ -273,6 +274,8 @@ export function tick(state: UniverseState, dt: number, intent: Intent): void {
     else {
       home.colony!.industry -= COLONY_COST
       site.colony = { industry: 0, ratePerMinute: 14, habitatHp: 80, habitatMax: 80, garrison: 2, build: null }
+      const ruler = state.empires.find((empire) => empire.isPlayer)
+      if (ruler) foundOutpost(ruler, state.currentSystemId, site.id)
       pushLog(state, `Colony founded on ${site.name}.`)
     }
   }

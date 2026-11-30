@@ -1,5 +1,6 @@
 import { BODY_LABEL } from "../sim/catalog"
-import { yardIndustryPerSecond, formatElapsed } from "../sim/away"
+import { colonyIndustryPerSecond, formatElapsed } from "../sim/away"
+import { activeColony } from "../sim/colony/active"
 import { BUILDINGS, buildingById } from "../sim/content/buildings"
 import { COMPONENTS } from "../sim/content/components"
 import { HULLS, hullById } from "../sim/content/hulls"
@@ -9,7 +10,7 @@ import { TECH_FIELDS, type ShipDesignDraft } from "../sim/domain"
 import { normalizeAllocation } from "../sim/colony/economy"
 import { relationBetween } from "../sim/diplomacy/relations"
 import { deriveDesign } from "../sim/ships/design"
-import { bodyPosition, distance, gatesFor, homeBody, playerShip } from "../sim/space"
+import { bodyPosition, distance, gatesFor, playerShip } from "../sim/space"
 import type { UniverseState } from "../sim/types"
 
 export type DeskTab = "race" | "fit" | "research" | "colony" | "map" | "standings"
@@ -106,11 +107,21 @@ function researchPage(state: UniverseState): string {
     <button data-action="desk:close" type="button">Close</button>`
 }
 
+function colonyName(state: UniverseState, colony: { systemId: string; bodyId: string }): string {
+  for (const system of state.catalog) {
+    if (system.id !== colony.systemId) continue
+    const body = system.bodies.find((entry) => entry.id === colony.bodyId)
+    if (body) return body.name
+  }
+  return colony.bodyId
+}
+
 function colonyPage(state: UniverseState): string {
-  const colony = state.empires.find((empire) => empire.isPlayer)?.colonies[0]
+  const player = state.empires.find((empire) => empire.isPlayer)
+  const colony = activeColony(state)
   if (!colony) return `<h2>No colony</h2><button data-action="desk:close" type="button">Close</button>`
   const alloc = normalizeAllocation(colony.allocation)
-  const rate = yardIndustryPerSecond(state)
+  const rate = colonyIndustryPerSecond(state, colony)
   const queue = colony.queue
     .map((job) => {
       const need = Math.max(0, job.cost - job.spent - colony.stockpile.industry)
@@ -125,11 +136,15 @@ function colonyPage(state: UniverseState): string {
     .join("")
   const ship = deriveDesign(state.fitting, state.research.known)
   const bases = colony.buildings.find((entry) => entry.id === "missile-base")?.count ?? 0
-  const garrison = homeBody(state).colony?.garrison ?? 0
+  const garrison = state.catalog.find((system) => system.id === colony.systemId)?.bodies.find((body) => body.id === colony.bodyId)?.colony?.garrison ?? 0
   const armed = bases > 0 ? "armed" : garrison > 0 ? "garrison" : "not armed"
+  const choices = (player?.colonies.length ?? 0) > 1
+    ? player!.colonies.map((entry) => `<button data-action="colony-select:${entry.bodyId}" type="button" class="${entry.id === colony.id ? "is-on" : ""}">${esc(colonyName(state, entry))}</button>`).join("")
+    : ""
   return `
     <div class="kicker">Colony</div>
-    <h2>${esc(colony.bodyId)}</h2>
+    <h2>${esc(colonyName(state, colony))}</h2>
+    ${choices ? `<div class="actions">${choices}</div>` : ""}
     <p>Pop ${colony.population.toFixed(1)} / ${colony.maxPopulation.toFixed(1)}. Food ${colony.stockpile.food.toFixed(1)}. Industry ${colony.stockpile.industry.toFixed(1)}. Research ${colony.stockpile.research.toFixed(1)}. Pollution ${colony.pollution.toFixed(1)}. Morale ${colony.morale.toFixed(2)}.</p>
     <p>Battery ${armed}.</p>
     <p>Jobs finish from the industry stockpile on that same clock, including while you are away from the helm. The pause menu still holds this starter.</p>

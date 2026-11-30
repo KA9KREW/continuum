@@ -3,6 +3,7 @@ import { BUILDINGS } from "../sim/content/buildings"
 import { POINT_FRIGATE } from "../sim/content/examples"
 import { ATTRIBUTE_KEYS, compileRace, raceById } from "../sim/content/races"
 import type { RaceDraft } from "../sim/content/races"
+import { activeColony } from "../sim/colony/active"
 import { normalizeAllocation } from "../sim/colony/economy"
 import { releaseContact } from "../sim/combat/encounter"
 import { setStance } from "../sim/diplomacy/relations"
@@ -162,7 +163,7 @@ export class Session {
       this.editFit(action)
       return
     }
-    if (this.state && (action.startsWith("research:") || action.startsWith("weight:") || action.startsWith("alloc:") || action.startsWith("queue-building:") || action.startsWith("stance:") || action.startsWith("fleet-order:"))) {
+    if (this.state && (action.startsWith("research:") || action.startsWith("weight:") || action.startsWith("alloc:") || action.startsWith("queue-building:") || action.startsWith("stance:") || action.startsWith("fleet-order:") || action.startsWith("colony-select:"))) {
       this.editEmpire(action)
       return
     }
@@ -396,14 +397,20 @@ export class Session {
       if (empire) empire.research = state.research
       return
     }
-    const colony = empire?.colonies[0]
-    if (!colony) return
+    if (action.startsWith("colony-select:")) {
+      const bodyId = action.slice("colony-select:".length)
+      if (empire?.colonies.some((entry) => entry.bodyId === bodyId)) state.selectedId = bodyId
+      return
+    }
+    const home = empire?.colonies[0]
+    const colony = activeColony(state)
+    if (!colony || !home) return
     if (action.startsWith("fleet-order:")) {
       const [, fleetId, posture] = action.split(":")
       if (!fleetId || (posture !== "hold" && posture !== "follow" && posture !== "home")) return
       const fleet = empire?.fleets.find((entry) => entry.id === fleetId)
       if (!fleet) return
-      orderPlayerFleet(fleet, posture, state.currentSystemId, colony.systemId)
+      orderPlayerFleet(fleet, posture, state.currentSystemId, home.systemId)
       return
     }
     if (action.startsWith("alloc:")) {
@@ -438,7 +445,7 @@ export class Session {
 
   private queueShip(): void {
     const state = this.state
-    const colony = state?.empires.find((empire) => empire.isPlayer)?.colonies[0]
+    const colony = state ? activeColony(state) : null
     if (!state || !colony) return
     const design = deriveDesign(state.fitting, state.research.known)
     if (!design.valid || colony.stockpile.industry < design.cost) return

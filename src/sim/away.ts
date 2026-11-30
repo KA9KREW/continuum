@@ -37,16 +37,16 @@ function pushLog(state: UniverseState, text: string): void {
 export function runProduction(state: UniverseState, step: number): void {
   if (step <= 0) return
   const playerEmpire = state.empires.find((empire) => empire.isPlayer)
-  const queued = playerEmpire?.colonies[0]?.queue.map((job) => ({ ...job })) ?? []
+  const queued = playerEmpire?.colonies.flatMap((colony) => colony.queue.filter((job) => job.kind === "ship").map((job) => ({ colonyId: colony.id, id: job.id }))) ?? []
   const stepped = stepEmpires(state.empires, state.relations, sheetsFor(state), step, (empire) => (empire.isPlayer ? state.race : raceById(empire.raceId)))
   state.empires = stepped.empires
   state.relations = stepped.relations
   const ruled = state.empires.find((empire) => empire.isPlayer)
   if (!ruled) return
   state.research = ruled.research
-  const left = new Set(ruled.colonies[0]?.queue.map((job) => job.id) ?? [])
   for (const job of queued) {
-    if (job.kind !== "ship" || left.has(job.id)) continue
+    const colony = ruled.colonies.find((entry) => entry.id === job.colonyId)
+    if (!colony || colony.queue.some((entry) => entry.id === job.id)) continue
     commissionFleetmate(state, ruled)
   }
 }
@@ -121,8 +121,11 @@ export function yardIndustryPerSecond(state: UniverseState): number {
   return outputPerSecond(state).industry
 }
 
-function outputPerSecond(state: UniverseState): { industry: number; research: number } {
-  const colony = playerColony(state)
+export function colonyIndustryPerSecond(state: UniverseState, colony: NonNullable<ReturnType<typeof playerColony>>): number {
+  return outputPerSecond(state, colony).industry
+}
+
+function outputPerSecond(state: UniverseState, colony = playerColony(state)): { industry: number; research: number } {
   if (!colony) return { industry: 0, research: 0 }
   let site = null
   for (const system of state.catalog) {

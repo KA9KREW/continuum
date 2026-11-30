@@ -4,7 +4,7 @@ import { raceById } from "../content/races"
 import type { Empire, Fleet } from "../domain"
 import { hashString } from "../rng"
 import { deriveDesign } from "../ships/design"
-import { homeBody, playerShip } from "../space"
+import { playerShip } from "../space"
 import type { ShipState, UniverseState } from "../types"
 import type { BattleShip, BattleState, DesignStats } from "../domain"
 import { createBattle, stepBattle } from "./battle"
@@ -229,10 +229,20 @@ function cover(design: DesignStats, damage: number): DesignStats {
   return design
 }
 
-/** Missile base if the home colony finished one. Otherwise the garrison's lighter bolt volley. */
+function colonyBody(state: UniverseState, colony: { systemId: string; bodyId: string }) {
+  for (const system of state.catalog) {
+    if (system.id !== colony.systemId) continue
+    const body = system.bodies.find((entry) => entry.id === colony.bodyId)
+    if (body) return body
+  }
+  if (state.currentSystemId === colony.systemId) return state.bodies.find((entry) => entry.id === colony.bodyId) ?? null
+  return null
+}
+
+/** Missile base if the colony in this system finished one. Otherwise that colony's garrison. */
 function homeBattery(state: UniverseState): { name: string; design: DesignStats } | null {
-  const colony = state.empires.find((entry) => entry.isPlayer)?.colonies[0]
-  if (!colony || colony.systemId !== state.currentSystemId) return null
+  const colony = state.empires.find((entry) => entry.isPlayer)?.colonies.find((entry) => entry.systemId === state.currentSystemId)
+  if (!colony) return null
   const bases = colony.buildings.find((entry) => entry.id === "missile-base")?.count ?? 0
   if (bases > 0) {
     const design = cover(
@@ -245,7 +255,7 @@ function homeBattery(state: UniverseState): { name: string; design: DesignStats 
     design.structure = 48 * bases
     return { name: "Missile Base", design }
   }
-  const garrison = homeBody(state).colony?.garrison ?? 0
+  const garrison = colonyBody(state, colony)?.colony?.garrison ?? 0
   if (garrison <= 0) return null
   const design = cover(
     deriveDesign(
@@ -465,11 +475,8 @@ function persistBatteryLoss(state: UniverseState): void {
     colony.buildings = colony.buildings.filter((entry) => entry.id !== "missile-base")
     return
   }
-  for (const system of state.catalog) {
-    if (system.id !== state.currentSystemId) continue
-    const body = system.bodies.find((entry) => entry.id === state.homeBodyId)
-    if (body?.colony) body.colony.garrison = 0
-  }
+  const body = colonyBody(state, colony)
+  if (body?.colony) body.colony.garrison = 0
 }
 
 /** The home colony's battery, if this fight is in the home system and the battery is still up. */

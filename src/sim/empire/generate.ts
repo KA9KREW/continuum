@@ -29,6 +29,26 @@ function pickHome(system: EmpireSystem, bias: BodyKind): EmpireBody | null {
   return ranked[0] ?? null
 }
 
+/** A world the player founds keeps its own stockpile and queue. */
+export function foundOutpost(empire: Empire, systemId: string, bodyId: string): void {
+  if (empire.colonies.some((colony) => colony.systemId === systemId && colony.bodyId === bodyId)) return
+  empire.colonies.push({
+    id: `${empire.id}:${bodyId}`,
+    bodyId,
+    systemId,
+    ownerId: empire.id,
+    population: 2,
+    maxPopulation: 6,
+    allocation: { food: 0.25, industry: 0.5, research: 0.25 },
+    stockpile: { food: 0, industry: 0, research: 0 },
+    pollution: 0,
+    morale: 1,
+    buildings: [],
+    queue: [],
+    treasury: 0
+  })
+}
+
 function found(empire: Empire, system: EmpireSystem, bias: BodyKind): void {
   const home = pickHome(system, bias)
   empire.colonies.push({

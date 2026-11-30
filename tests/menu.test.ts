@@ -9,6 +9,7 @@ const quiet: Intent = {
   thrust: 0,
   turn: 0,
   survey: false,
+  bombard: false,
   queueScout: false,
   colonize: false,
   jump: false,

@@ -1,11 +1,11 @@
 import { RAIDER } from "../content/examples"
 import { hullById } from "../content/hulls"
 import { raceById } from "../content/races"
-import type { Empire, Fleet } from "../domain"
+import type { ColonyEconomy, Empire, Fleet } from "../domain"
 import { hashString } from "../rng"
 import { deriveDesign } from "../ships/design"
-import { playerShip } from "../space"
-import type { ShipState, UniverseState } from "../types"
+import { SURVEY_PADDING, YARD_PADDING, inRange, playerShip } from "../space"
+import type { BodyState, ColonyState, ShipState, UniverseState } from "../types"
 import type { BattleShip, BattleState, DesignStats } from "../domain"
 import { yardEmpire } from "../empire/strategic"
 import { createBattle, stepBattle } from "./battle"
@@ -502,6 +502,137 @@ function persistBatteryLoss(state: UniverseState, empireId: string): void {
   }
   const body = colonyBody(state, colony)
   if (body?.colony) body.colony.garrison = 0
+}
+
+function atWar(state: UniverseState, empireId: string): boolean {
+  const outbound = state.relations.find((entry) => entry.from === "player" && entry.to === empireId)
+  const inbound = state.relations.find((entry) => entry.from === empireId && entry.to === "player")
+  return outbound?.stance === "war" || inbound?.stance === "war"
+}
+
+function ownedColony(state: UniverseState, body: BodyState): { empire: Empire; colony: ColonyEconomy } | null {
+  for (const empire of state.empires) {
+    if (empire.isPlayer) continue
+    const colony = empire.colonies.find((entry) => entry.systemId === state.currentSystemId && entry.bodyId === body.id)
+    if (colony) return { empire, colony }
+  }
+  return null
+}
+
+function colonyArms(colony: ColonyEconomy, body: BodyState): ArmedBattery | null {
+  const bases = colony.buildings.find((entry) => entry.id === "missile-base")?.count ?? 0
+  if (bases > 0) return { name: "Missile Base", design: missileBattery(bases), empireId: colony.ownerId }
+  const garrison = body.colony?.garrison ?? 0
+  if (garrison <= 0) return null
+  const design = cover(
+    deriveDesign(
+      { id: "battery", name: "Garrison", hullId: "frigate", parts: [{ slot: "gun", componentId: "neutron-blaster" }] },
+      ["physics-neutron-blaster"]
+    ),
+    6
+  )
+  design.structure = 8 + garrison * 4
+  return { name: "Garrison", design, empireId: colony.ownerId }
+}
+
+function habitatLedger(body: BodyState): ColonyState {
+  if (!body.colony) {
+    body.colony = { industry: 0, ratePerMinute: 0, habitatHp: 80, habitatMax: 80, garrison: 0, build: null }
+  }
+  return body.colony
+}
+
+function habitatDesign(hitPoints: number): DesignStats {
+  const design = missileBattery(1)
+  design.weapons = []
+  design.pd = null
+  design.structure = hitPoints
+  design.shield = 0
+  design.shieldRegen = 0
+  design.armor = 0
+  design.evasion = 0
+  return design
+}
+
+/** One connecting shot from the player's fitting. Stops when that shot lands. */
+function volley(state: UniverseState, empireId: string, design: DesignStats, name: string): { structure: number; alive: boolean } {
+  const player = playerShip(state)
+  const fitted = deriveDesign(state.fitting, state.research.known)
+  const battle = createBattle(hashString(`${state.seed}:bombard:${empireId}:${name}`), [
+    {
+      id: player.id,
+      name: player.name,
+      empireId: "player",
+      x: 0,
+      z: 0,
+      heading: 0,
+      design: fitted,
+      shipAttack: state.race.shipAttack,
+      shipDefense: state.race.shipDefense
+    },
+    {
+      id: name === "Habitat" ? "habitat" : BATTERY_ID,
+      name,
+      empireId,
+      x: 0,
+      z: 12,
+      heading: Math.PI,
+      design,
+      shipAttack: 1,
+      shipDefense: 1
+    }
+  ])
+  const target = battle.ships[1]!
+  target.maxSpeed = 0
+  target.accel = 0
+  target.turnRate = 0
+  target.speed = 0
+  target.order = { kind: "hold" }
+  const started = target.structure
+  for (let step = 0; step < 80 && target.alive && target.structure >= started - 0.001; step++) {
+    stepBattle(battle, [{ shipId: player.id, order: { kind: "attack", targetId: target.id } }], 0.05)
+    target.x = 0
+    target.z = 12
+    target.speed = 0
+  }
+  return { structure: Math.max(0, target.structure), alive: target.alive }
+}
+
+/** Selected hostile colony within survey or yard range. Own, neutral, and allied colonies are excluded. */
+export function canBombard(state: UniverseState): boolean {
+  if (!state.tutorialDone || state.view !== "helm") return false
+  const body = state.bodies.find((entry) => entry.id === state.selectedId)
+  if (!body) return false
+  const owned = ownedColony(state, body)
+  if (!owned || !atWar(state, owned.empire.id)) return false
+  return inRange(state, body, SURVEY_PADDING) || inRange(state, body, YARD_PADDING)
+}
+
+/** One volley against an armed battery, then habitat if that battery is down or destroyed by the volley. */
+export function bombard(state: UniverseState): void {
+  if (!canBombard(state)) return
+  const body = state.bodies.find((entry) => entry.id === state.selectedId)
+  if (!body) return
+  const owned = ownedColony(state, body)
+  if (!owned) return
+  const fitted = deriveDesign(state.fitting, state.research.known)
+  if (!fitted.valid || fitted.weapons.length === 0) {
+    pushLog(state, "The fitting has no gun for a bombardment.")
+    return
+  }
+  const ledger = habitatLedger(body)
+  const arms = colonyArms(owned.colony, body)
+  if (arms) {
+    const struck = volley(state, owned.empire.id, arms.design, arms.name)
+    if (struck.alive) {
+      pushLog(state, `Bombardment strikes the ${owned.empire.name} battery at ${body.name}.`)
+      return
+    }
+    persistBatteryLoss(state, owned.empire.id)
+  }
+  const habitat = volley(state, owned.empire.id, habitatDesign(Math.max(1, ledger.habitatHp)), "Habitat")
+  ledger.habitatHp = Math.min(ledger.habitatHp, habitat.structure)
+  pushLog(state, `Bombardment hits the ${body.name} habitat.`)
 }
 
 /** The home colony's battery, if this fight is in the home system and the battery is still up. */

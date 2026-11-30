@@ -10,6 +10,7 @@ import {
   mineralBand,
   siteLine
 } from "../sim/catalog"
+import { canBombard } from "../sim/combat/encounter"
 import { COLONY_COST, SCOUT_COST, YARD_PADDING, findBody, formatClock, gatesFor, homeBody, inRange, playerShip } from "../sim/space"
 import { ATTRIBUTE_KEYS, PRESET_RACES, RACE_BUDGET, SPECIALS, compileRace, raceCost } from "../sim/content/races"
 import type { RaceDraft } from "../sim/content/races"
@@ -199,6 +200,7 @@ export class Shell {
           <p class="facts" id="target-facts"></p>
           <div class="actions">
             <button data-action="survey" id="survey-btn" type="button">Survey</button>
+            <button data-action="bombard" id="bombard-btn" type="button" hidden>Bombard</button>
             <button data-action="colonize" id="colonize-btn" type="button" hidden>Found colony</button>
             <button data-action="jump" id="jump-btn" type="button" hidden>Take the lane</button>
           </div>
@@ -259,8 +261,10 @@ export class Shell {
     if (!(card instanceof HTMLElement) || !(survey instanceof HTMLButtonElement)) return
     const colonize = document.getElementById("colonize-btn")
     const jump = document.getElementById("jump-btn")
+    const bombard = document.getElementById("bombard-btn")
     if (colonize instanceof HTMLButtonElement) colonize.hidden = true
     if (jump instanceof HTMLButtonElement) jump.hidden = true
+    if (bombard instanceof HTMLButtonElement) bombard.hidden = true
     if (state.selectedId === "star") {
       card.hidden = false
       survey.hidden = true
@@ -285,6 +289,7 @@ export class Shell {
       return
     }
     card.hidden = false
+    if (bombard instanceof HTMLButtonElement) bombard.hidden = !canBombard(state)
     setText("target-name", body.name)
     setText("target-kind", BODY_LABEL[body.kind])
     if (!body.surveyed) {

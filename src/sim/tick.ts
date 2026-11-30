@@ -1,7 +1,7 @@
 import { runProduction } from "./away"
 import { isColonySite } from "./catalog"
 import { BELT_CUTTER } from "./content/examples"
-import { isFleetShip, stepLocalFight } from "./combat/encounter"
+import { bombard, isFleetShip, stepLocalFight } from "./combat/encounter"
 import { foundOutpost } from "./empire/generate"
 import { catchPlayerFollow } from "./empire/strategic"
 import { combatHull, resolveShot } from "./combat/volley"
@@ -279,6 +279,8 @@ export function tick(state: UniverseState, dt: number, intent: Intent): void {
       pushLog(state, `Colony founded on ${site.name}.`)
     }
   }
+
+  if (intent.bombard && state.tutorialDone) bombard(state)
 
   if (intent.survey) {
     const body = findBody(state, state.selectedId)

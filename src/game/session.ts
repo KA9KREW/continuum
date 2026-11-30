@@ -246,6 +246,9 @@ export class Session {
       case "survey":
         this.pending.survey = true
         break
+      case "bombard":
+        this.pending.bombard = true
+        break
       case "queue":
         this.pending.queueScout = true
         break
@@ -555,6 +558,7 @@ function emptyIntent(): Intent {
     thrust: 0,
     turn: 0,
     survey: false,
+    bombard: false,
     queueScout: false,
     colonize: false,
     jump: false,

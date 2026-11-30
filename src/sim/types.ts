@@ -123,6 +123,7 @@ export interface Intent {
   thrust: number
   turn: number
   survey: boolean
+  bombard: boolean
   queueScout: boolean
   colonize: boolean
   jump: boolean

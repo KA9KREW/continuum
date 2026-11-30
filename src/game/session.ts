@@ -12,7 +12,7 @@ import { setStance } from "../sim/diplomacy/relations"
 import { orderFleetForStance, orderPlayerFleet, sendPlayerFleet } from "../sim/empire/strategic"
 import { TECH_FIELDS, type AttributeKey, type ShipDesignDraft, type Stance } from "../sim/domain"
 import { createUniverse } from "../sim/generate"
-import { selectProject } from "../sim/research/engine"
+import { clearProject, selectProject } from "../sim/research/engine"
 import { hasSave, loadSave, writeSave } from "../sim/save"
 import { commitFitting } from "../sim/ships/commit"
 import { deriveDesign } from "../sim/ships/design"
@@ -217,7 +217,7 @@ export class Session {
       this.editFit(action)
       return
     }
-    if (this.state && (action.startsWith("research:") || action.startsWith("weight:") || action.startsWith("alloc:") || action.startsWith("queue-building:") || action.startsWith("queue-cancel") || action.startsWith("stance:") || action.startsWith("fleet-order:") || action.startsWith("fleet-lane:") || action.startsWith("colony-select:"))) {
+    if (this.state && (action.startsWith("research:") || action.startsWith("research-clear:") || action.startsWith("weight:") || action.startsWith("alloc:") || action.startsWith("queue-building:") || action.startsWith("queue-cancel") || action.startsWith("stance:") || action.startsWith("fleet-order:") || action.startsWith("fleet-lane:") || action.startsWith("colony-select:"))) {
       this.editEmpire(action)
       return
     }
@@ -562,6 +562,13 @@ export class Session {
     const state = this.state
     if (!state) return
     const empire = state.empires.find((entry) => entry.isPlayer)
+    if (action.startsWith("research-clear:")) {
+      const field = action.slice("research-clear:".length)
+      if (!TECH_FIELDS.includes(field as (typeof TECH_FIELDS)[number])) return
+      state.research = clearProject(state.research, field as (typeof TECH_FIELDS)[number])
+      if (empire) empire.research = state.research
+      return
+    }
     if (action.startsWith("research:")) {
       state.research = selectProject(state.research, action.slice("research:".length), state.race)
       if (empire) empire.research = state.research
@@ -575,7 +582,13 @@ export class Session {
       weights[key] = Math.max(0, (weights[key] ?? 0) + (dir === "1" ? 0.05 : -0.05))
       const sum = TECH_FIELDS.reduce((total, entry) => total + (weights[entry] ?? 0), 0) || 1
       for (const entry of TECH_FIELDS) weights[entry] = (weights[entry] ?? 0) / sum
-      state.research = { known: [...state.research.known], progress: { ...state.research.progress }, selected: { ...state.research.selected }, weights }
+      state.research = {
+        known: [...state.research.known],
+        progress: { ...state.research.progress },
+        selected: { ...state.research.selected },
+        weights,
+        ...(state.research.idle ? { idle: true } : {})
+      }
       if (empire) empire.research = state.research
       return
     }

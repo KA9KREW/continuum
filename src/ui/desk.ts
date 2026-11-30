@@ -96,6 +96,7 @@ function researchPage(state: UniverseState): string {
         <div class="actions">
           <button data-action="weight:${field}:-1" type="button">−</button>
           <button data-action="weight:${field}:1" type="button">+</button>
+          ${tech ? `<button data-action="research-clear:${field}" type="button">Clear</button>` : ""}
           ${choices}
         </div>
       </article>`

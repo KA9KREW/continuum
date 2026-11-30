@@ -20,7 +20,8 @@ function cloneEmpire(empire: Empire): Empire {
       known: [...empire.research.known],
       progress: { ...empire.research.progress },
       selected: { ...empire.research.selected },
-      weights: { ...empire.research.weights }
+      weights: { ...empire.research.weights },
+      ...(empire.research.idle ? { idle: true } : {})
     },
     colonies: empire.colonies.map((colony) => ({
       ...colony,
@@ -137,7 +138,7 @@ export function stepEmpires(
       return ticked.colony
     })
     if (copy.isPlayer) {
-      if (!Object.values(copy.research.selected).some(Boolean)) {
+      if (!copy.research.idle && !Object.values(copy.research.selected).some(Boolean)) {
         const nextTech = nextProject(copy.research, race)
         if (nextTech) copy.research = selectProject(copy.research, nextTech.id, race)
       }

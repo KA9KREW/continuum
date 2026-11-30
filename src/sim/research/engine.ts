@@ -12,7 +12,8 @@ function copyState(state: ResearchState): ResearchState {
     known: [...state.known],
     progress: { ...state.progress },
     selected: { ...state.selected },
-    weights: { ...state.weights }
+    weights: { ...state.weights },
+    ...(state.idle ? { idle: true } : {})
   }
 }
 
@@ -34,6 +35,15 @@ export function selectProject(state: ResearchState, techId: string, race: RacePr
   const tech = techById(techId)
   if (!tech || !availableTechs(state, race).some((entry) => entry.id === techId)) return next
   next.selected[tech.field] = techId
+  delete next.idle
+  return next
+}
+
+/** Drop the project in one field. Points already spent stay spent. The tech is not granted. */
+export function clearProject(state: ResearchState, field: TechField): ResearchState {
+  const next = copyState(state)
+  delete next.selected[field]
+  next.idle = true
   return next
 }
 

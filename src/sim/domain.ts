@@ -181,6 +181,8 @@ export interface ResearchState {
   progress: Record<string, number>
   selected: Partial<Record<TechField, string>>
   weights: Record<TechField, number>
+  /** Set when the commander clears a project. The clock does not choose a replacement. */
+  idle?: boolean
 }
 
 export interface ProductionJob {

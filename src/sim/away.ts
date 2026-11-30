@@ -171,7 +171,9 @@ export function awayBrief(state: UniverseState, elapsedSeconds: number): AwayBri
     return tech ? { field, tech } : null
   }).filter((entry) => entry != null)
   const current = selected.slice().sort((a, b) => (state.research.progress[b.tech.id] ?? 0) - (state.research.progress[a.tech.id] ?? 0))[0]
-  let research = "No project selected. The next open technology starts on return."
+  let research = state.research.idle
+    ? "No project selected."
+    : "No project selected. The next open technology starts on return."
   let researchEta = "—"
   if (current) {
     const bonus = state.race.research * (state.race.lucky ? 1.05 : 1)

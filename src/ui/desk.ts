@@ -10,7 +10,7 @@ import { TECH_FIELDS, type ColonyEconomy, type ResearchState, type ShipDesignDra
 import { normalizeAllocation } from "../sim/colony/economy"
 import { relationBetween } from "../sim/diplomacy/relations"
 import { deriveDesign } from "../sim/ships/design"
-import { colonyChoice, type ColonyChoice } from "../sim/chart"
+import { colonyChoice, helmUnsettledSites, type ColonyChoice } from "../sim/chart"
 import { bodyPosition, distance, gatesFor, playerShip } from "../sim/space"
 import type { UniverseState } from "../sim/types"
 
@@ -176,6 +176,12 @@ function mapPage(state: UniverseState): string {
       return `<li>${esc(body.name)} · ${BODY_LABEL[body.kind]} · ${gap.toFixed(0)}</li>`
     })
     .join("")
+  const open = helmUnsettledSites(state)
+    .map((site) => {
+      const on = state.selectedId === site.id ? "is-on" : ""
+      return `<li><button data-action="overview-site:${site.id}" type="button" class="${on}">${esc(site.name)} · ${esc(site.kind)} · ${site.distance.toFixed(0)}</button></li>`
+    })
+    .join("")
   const lanes = gatesFor(state)
     .map((gate) => `<li>Lane to ${esc(gate.name)} · lane · ${distance(ship.x, ship.z, gate.x, gate.z).toFixed(0)}</li>`)
     .join("")
@@ -219,6 +225,8 @@ function mapPage(state: UniverseState): string {
     <p>Press M for the chart. Bodies, lanes, and ships are nearby. Laid hulls and foreign squadrons are fleets, on the same clock as research.</p>
     <div class="section-label">Bodies</div>
     <ul>${bodies}</ul>
+    <div class="section-label">Open sites</div>
+    <ul>${open || "<li>No open sites</li>"}</ul>
     <div class="section-label">Colonies</div>
     <ul>${colonyOwners(state)}</ul>
     <div class="section-label">Lanes</div>

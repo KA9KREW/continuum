@@ -1,7 +1,7 @@
 import { BODY_LABEL, isColonySite } from "./catalog"
 import type { ColonyEconomy } from "./domain"
 import { relationBetween } from "./diplomacy/relations"
-import { JUMP_PADDING, SURVEY_PADDING, YARD_PADDING, distance, gatesFor, inRange, playerShip } from "./space"
+import { JUMP_PADDING, SURVEY_PADDING, YARD_PADDING, bodyPosition, distance, gatesFor, inRange, playerShip } from "./space"
 import type { BodyState, UniverseState } from "./types"
 
 function bodyOf(state: UniverseState, colony: ColonyEconomy) {
@@ -46,6 +46,21 @@ export function chartUnsettledSites(state: UniverseState): { id: string; name: s
 /** How many colony sites are still open. The count is the unsettled list. */
 export function chartOpenSites(state: UniverseState): number {
   return chartUnsettledSites(state).length
+}
+
+/** Unsettled colony sites in the current system, with distance from the ship. */
+export function helmUnsettledSites(state: UniverseState): { id: string; name: string; kind: string; distance: number }[] {
+  const ship = playerShip(state)
+  const here = new Set(state.bodies.map((body) => body.id))
+  const rows: { id: string; name: string; kind: string; distance: number }[] = []
+  for (const site of chartUnsettledSites(state)) {
+    if (!here.has(site.id)) continue
+    const body = state.bodies.find((entry) => entry.id === site.id)
+    if (!body) continue
+    const at = bodyPosition(body, state.universeSeconds)
+    rows.push({ id: site.id, name: site.name, kind: site.kind, distance: distance(ship.x, ship.z, at.x, at.z) })
+  }
+  return rows
 }
 
 /** Colonize in survey range. Another system names the system, and the jump target when that gate is in range. */

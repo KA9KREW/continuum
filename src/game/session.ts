@@ -1,5 +1,5 @@
 import { bootArchive, parseArchive, takeArchive } from "../sim/archive"
-import { arrivedColonyBody, colonyChoice, unsettledChoice } from "../sim/chart"
+import { arrivedColonyBody, colonyChoice, helmUnsettledSites, unsettledChoice } from "../sim/chart"
 import { advanceProduction } from "../sim/away"
 import { BUILDINGS } from "../sim/content/buildings"
 import { POINT_FRIGATE } from "../sim/content/examples"
@@ -185,6 +185,10 @@ export class Session {
     }
     if (action.startsWith("desk:")) {
       this.openDesk(action.slice(5))
+      return
+    }
+    if (action.startsWith("overview-site:")) {
+      this.chooseOpenSite(action)
       return
     }
     if (action.startsWith("standings-pick:")) {
@@ -424,6 +428,15 @@ export class Session {
     this.custom = { ...this.custom, specials: has ? this.custom.specials.filter((entry) => entry !== id) : [...this.custom.specials, id] }
     this.useCustom = false
     this.paintMenu()
+  }
+
+  private chooseOpenSite(action: string): void {
+    const state = this.state
+    if (!state || this.desk !== "map") return
+    const id = action.slice("overview-site:".length)
+    if (!helmUnsettledSites(state).some((site) => site.id === id)) return
+    state.selectedId = id
+    this.desk = null
   }
 
   private takeUnsettledLane(action: string): void {

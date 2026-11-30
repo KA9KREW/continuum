@@ -1,7 +1,8 @@
 import { BODY_LABEL } from "../sim/catalog"
-import { BUILDINGS } from "../sim/content/buildings"
+import { yardIndustryPerSecond, formatElapsed } from "../sim/away"
+import { BUILDINGS, buildingById } from "../sim/content/buildings"
 import { COMPONENTS } from "../sim/content/components"
-import { HULLS } from "../sim/content/hulls"
+import { HULLS, hullById } from "../sim/content/hulls"
 import { SPECIALS } from "../sim/content/races"
 import { techById, techsInField } from "../sim/content/techs"
 import { TECH_FIELDS, type ShipDesignDraft } from "../sim/domain"
@@ -109,7 +110,15 @@ function colonyPage(state: UniverseState): string {
   const colony = state.empires.find((empire) => empire.isPlayer)?.colonies[0]
   if (!colony) return `<h2>No colony</h2><button data-action="desk:close" type="button">Close</button>`
   const alloc = normalizeAllocation(colony.allocation)
-  const queue = colony.queue.map((job) => `<li>${esc(job.kind)} ${esc(job.targetId)} · ${job.spent.toFixed(0)}/${job.cost}</li>`).join("")
+  const rate = yardIndustryPerSecond(state)
+  const queue = colony.queue
+    .map((job) => {
+      const need = Math.max(0, job.cost - job.spent - colony.stockpile.industry)
+      const eta = need <= 0 ? "this clock" : rate > 0 ? formatElapsed(need / rate) : "no output"
+      const label = job.kind === "building" ? (buildingById(job.targetId)?.name ?? job.targetId) : job.targetId === state.fitting.id ? state.fitting.name : job.targetId
+      return `<li>${esc(job.kind)} ${esc(label)} · ${job.spent.toFixed(0)}/${job.cost} · ETA ${esc(eta)}</li>`
+    })
+    .join("")
   const buildings = BUILDINGS.filter((building) => known(state, building.techId))
     .filter((building) => (colony.buildings.find((owned) => owned.id === building.id)?.count ?? 0) < building.limit)
     .map((building) => `<button data-action="queue-building:${building.id}" type="button" ${colony.stockpile.industry >= building.cost ? "" : "disabled"}>${esc(building.name)} ${building.cost}</button>`)
@@ -154,21 +163,22 @@ function mapPage(state: UniverseState): string {
     .map((other) => `<li>${esc(other.name)} · ${other.hull} · ${distance(ship.x, ship.z, other.x, other.z).toFixed(0)}</li>`)
     .join("")
   const fleets = state.empires
-    .filter((empire) => !empire.isPlayer)
     .flatMap((empire) => empire.fleets.map((fleet) => ({ empire, fleet })))
     .map(({ empire, fleet }) => {
-      const stance = relationBetween(state.relations, "player", empire.id)?.stance ?? "peace"
       const where = state.catalog.find((system) => system.id === fleet.systemId)?.name ?? fleet.systemId
       const toward = fleet.targetSystemId ? state.catalog.find((system) => system.id === fleet.targetSystemId)?.name ?? fleet.targetSystemId : null
       const order = toward ? `${fleet.order} → ${toward}` : fleet.order
       const here = fleet.systemId === state.currentSystemId ? " · in system" : ""
+      const hulls = fleet.ships.map((group) => `${hullById(group.designId)?.name ?? group.designId} × ${group.count}`).join(", ")
+      if (empire.isPlayer) return `<li>${esc(hulls || state.fitting.name)} · ${esc(empire.name)} · ${esc(where)}${here} · ${esc(order)}</li>`
+      const stance = relationBetween(state.relations, "player", empire.id)?.stance ?? "peace"
       return `<li>${esc(empire.name)} Squadron · ${esc(empire.name)} · ${stance} · ${esc(where)}${here} · ${esc(order)}</li>`
     })
     .join("")
   return `
     <div class="kicker">Overview</div>
     <h2>${esc(state.systemName)}</h2>
-    <p>Press M for the chart. Bodies, lanes, and ships are nearby. Fleets are the other empires, on the same clock as research.</p>
+    <p>Press M for the chart. Bodies, lanes, and ships are nearby. Laid hulls and foreign squadrons are fleets, on the same clock as research.</p>
     <div class="section-label">Bodies</div>
     <ul>${bodies}</ul>
     <div class="section-label">Lanes</div>
@@ -176,7 +186,7 @@ function mapPage(state: UniverseState): string {
     <div class="section-label">Ships</div>
     <ul>${ships}</ul>
     <div class="section-label">Fleets</div>
-    <ul>${fleets || "<li>No foreign fleets</li>"}</ul>
+    <ul>${fleets || "<li>No fleets</li>"}</ul>
     <button data-action="desk:close" type="button">Close</button>`
 }
 

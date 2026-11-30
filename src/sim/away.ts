@@ -2,11 +2,9 @@ import { buildingById } from "./content/buildings"
 import { raceById } from "./content/races"
 import { techById } from "./content/techs"
 import { stepColony } from "./colony/economy"
-import { combatHull } from "./combat/volley"
-import { TECH_FIELDS } from "./domain"
+import { TECH_FIELDS, type Empire } from "./domain"
 import { stepEmpires } from "./empire/strategic"
 import { deriveDesign } from "./ships/design"
-import { bodyPosition, homeBody } from "./space"
 import type { UniverseState } from "./types"
 
 const SLICE_SECONDS = 60
@@ -38,7 +36,6 @@ function pushLog(state: UniverseState, text: string): void {
 /** Research, colony stockpiles, and paid yard jobs. Ships and the flight clock stay put. */
 export function runProduction(state: UniverseState, step: number): void {
   if (step <= 0) return
-  const home = homeBody(state)
   const playerEmpire = state.empires.find((empire) => empire.isPlayer)
   const queued = playerEmpire?.colonies[0]?.queue.map((job) => ({ ...job })) ?? []
   const stepped = stepEmpires(state.empires, state.relations, sheetsFor(state), step, (empire) => (empire.isPlayer ? state.race : raceById(empire.raceId)))
@@ -50,28 +47,34 @@ export function runProduction(state: UniverseState, step: number): void {
   const left = new Set(ruled.colonies[0]?.queue.map((job) => job.id) ?? [])
   for (const job of queued) {
     if (job.kind !== "ship" || left.has(job.id)) continue
-    const spot = bodyPosition(home, state.universeSeconds)
-    const fitted = deriveDesign(state.fitting, state.research.known)
-    const hull = fitted.valid ? combatHull(fitted, state.race.shipDefense) : { hp: 40, hpMax: 40, shield: 0, shieldMax: 0, armor: 0 }
-    state.ships.push({
-      id: `laid-${Math.floor(state.universeSeconds)}-${state.ships.length}`,
-      name: state.fitting.name,
-      hull: "starter",
-      faction: "player",
-      x: spot.x + home.radius + 14,
-      z: spot.z,
-      heading: 0.2,
-      speed: 0,
-      standing: "hold",
-      hp: hull.hp,
-      hpMax: hull.hpMax,
-      shield: hull.shield,
-      shieldMax: hull.shieldMax,
-      armor: hull.armor,
-      cooldown: 0
-    })
-    pushLog(state, `${state.fitting.name} cleared the ${home.name} yard.`)
+    commissionFleetmate(state, ruled)
   }
+}
+
+function commissionFleetmate(state: UniverseState, empire: Empire): void {
+  const design = deriveDesign(state.fitting, state.research.known)
+  if (!design.valid) {
+    pushLog(state, `${state.fitting.name} stayed on the ways. The fitting is illegal.`)
+    return
+  }
+  const hullId = state.fitting.hullId
+  let fleet = empire.fleets[0]
+  if (!fleet) {
+    fleet = {
+      id: "player-fleet",
+      empireId: empire.id,
+      systemId: state.currentSystemId,
+      ships: [],
+      order: "defend",
+      targetSystemId: null,
+      elapsed: 0
+    }
+    empire.fleets.push(fleet)
+  }
+  const group = fleet.ships.find((ship) => ship.designId === hullId)
+  if (group) group.count += 1
+  else fleet.ships.push({ designId: hullId, count: 1 })
+  pushLog(state, `${state.fitting.name} joined the fleet.`)
 }
 
 export function advanceProduction(state: UniverseState, seconds: number): number {
@@ -111,6 +114,10 @@ export interface AwayBrief {
 
 function playerColony(state: UniverseState) {
   return state.empires.find((empire) => empire.isPlayer)?.colonies[0] ?? null
+}
+
+export function yardIndustryPerSecond(state: UniverseState): number {
+  return outputPerSecond(state).industry
 }
 
 function outputPerSecond(state: UniverseState): { industry: number; research: number } {

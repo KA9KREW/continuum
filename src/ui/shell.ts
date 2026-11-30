@@ -19,6 +19,7 @@ import type { ShipDesignDraft } from "../sim/domain"
 import type { BriefingView } from "../tutorial/briefing"
 import { PLANET_COLOR, STAR_COLOR } from "../render/placeholders"
 import { awayBrief, formatElapsed } from "../sim/away"
+import { chartColonyRows } from "../sim/chart"
 import { raidLine } from "../sim/raid"
 import { deskHtml, type DeskTab } from "./desk"
 
@@ -105,8 +106,11 @@ export class Shell {
       </section>`
   }
 
-  showChart(): void {
+  showChart(state: UniverseState): void {
     this.screen = "chart"
+    const colonies = chartColonyRows(state)
+      .map((row) => `<li>${escapeAttr(row)}</li>`)
+      .join("")
     const stars = STAR_CLASSES.map(
       (id) => `
         <article class="swatch">
@@ -135,6 +139,8 @@ export class Shell {
         <div class="chart-grid">${stars}</div>
         <div class="section-label">Worlds</div>
         <div class="chart-grid">${worlds}</div>
+        <div class="section-label">Colonies</div>
+        <ul>${colonies || "<li>No colonies</li>"}</ul>
       </section>`
   }
 

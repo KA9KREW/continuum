@@ -219,7 +219,7 @@ export class Session {
       case "chart":
         this.chartReturn = this.screen === "pause" ? "pause" : this.screen === "playing" ? "playing" : "menu"
         this.screen = "chart"
-        this.shell.showChart()
+        this.shell.showChart(this.state ?? this.preview)
         break
       case "back":
         if (this.chartReturn === "pause") {

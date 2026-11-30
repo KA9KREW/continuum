@@ -17,7 +17,7 @@ import { hasSave, loadSave, writeSave } from "../sim/save"
 import { commitFitting } from "../sim/ships/commit"
 import { deriveDesign } from "../sim/ships/design"
 import { homeBody, nearestUnsurveyed } from "../sim/space"
-import { tick } from "../sim/tick"
+import { tick, tickPause } from "../sim/tick"
 import type { ColonyState, Intent, UniverseState } from "../sim/types"
 import { WorldView } from "../render/world"
 import type { DeskTab } from "../ui/desk"
@@ -106,6 +106,15 @@ export class Session {
 
     if (this.screen === "away" && this.state) {
       this.shell.touchAway(this.state)
+      this.world.sync(this.state, null, false, dt)
+      return
+    }
+
+    if (this.screen === "pause" && this.state) {
+      if (this.state.tutorialDone) {
+        tickPause(this.state, dt)
+        this.shell.touchPause(this.state)
+      }
       this.world.sync(this.state, null, false, dt)
       return
     }
@@ -241,7 +250,7 @@ export class Session {
       case "back":
         if (this.chartReturn === "pause") {
           this.screen = "pause"
-          this.shell.showPause()
+          this.shell.showPause(this.state)
         } else if (this.chartReturn === "playing" && this.state) {
           this.screen = "playing"
           this.shell.showPlay()
@@ -568,7 +577,7 @@ export class Session {
       if (this.screen === "playing") {
         this.keys.clear()
         this.screen = "pause"
-        this.shell.showPause()
+        this.shell.showPause(this.state)
       } else if (this.screen === "pause") {
         this.onAction("resume")
       } else if (this.screen === "chart") {

@@ -398,6 +398,54 @@ function playerFire(state: UniverseState, dt: number): void {
   }
 }
 
+/** Colony ways on every world. The player ship stays where it is. */
+function growSurfaceColonies(state: UniverseState, step: number): void {
+  for (const system of state.catalog) {
+    for (const body of system.bodies) {
+      const colony = body.colony
+      if (!colony) continue
+      colony.industry += (colony.ratePerMinute / 60) * step
+      if (!colony.build) continue
+      colony.build.progress += step
+      if (colony.build.progress < colony.build.time) continue
+      colony.build = null
+      const spot = bodyPosition(body, state.universeSeconds)
+      const fitted = deriveDesign(state.fitting, state.research.known)
+      const hull = fitted.valid ? combatHull(fitted, state.race.shipDefense) : { hp: 40, hpMax: 40, shield: 0, shieldMax: 0, armor: 0 }
+      const scout: ShipState = {
+        id: `scout-${system.id}`,
+        name: `${system.name} Scout`,
+        hull: "scout",
+        faction: "player",
+        x: spot.x - body.radius - 8,
+        z: spot.z + 6,
+        heading: 0.4,
+        speed: 0,
+        standing: "hold",
+        hp: hull.hp,
+        hpMax: hull.hpMax,
+        shield: hull.shield,
+        shieldMax: hull.shieldMax,
+        armor: hull.armor,
+        cooldown: 0
+      }
+      if (system.id === state.currentSystemId) state.ships.push(scout)
+      else system.ships.push(scout)
+      pushLog(state, `${scout.name} slipped its moorings.`)
+    }
+  }
+}
+
+/** After the briefing, pause keeps colony, research, and CPU clocks and holds the ship and the fight. */
+export function tickPause(state: UniverseState, dt: number): void {
+  if (!state.tutorialDone) return
+  const step = Math.max(0, Math.min(dt, 0.05))
+  if (step <= 0) return
+  state.universeSeconds += step
+  runProduction(state, step)
+  growSurfaceColonies(state, step)
+}
+
 export function tick(state: UniverseState, dt: number, intent: Intent): void {
   const step = Math.max(0, Math.min(dt, 0.05))
   state.universeSeconds += step
@@ -468,41 +516,7 @@ export function tick(state: UniverseState, dt: number, intent: Intent): void {
   }
 
   runProduction(state, step)
-
-  for (const system of state.catalog) {
-    for (const body of system.bodies) {
-      const colony = body.colony
-      if (!colony) continue
-      colony.industry += (colony.ratePerMinute / 60) * step
-      if (!colony.build) continue
-      colony.build.progress += step
-      if (colony.build.progress < colony.build.time) continue
-      colony.build = null
-      const spot = bodyPosition(body, state.universeSeconds)
-      const fitted = deriveDesign(state.fitting, state.research.known)
-      const hull = fitted.valid ? combatHull(fitted, state.race.shipDefense) : { hp: 40, hpMax: 40, shield: 0, shieldMax: 0, armor: 0 }
-      const scout: ShipState = {
-        id: `scout-${system.id}`,
-        name: `${system.name} Scout`,
-        hull: "scout",
-        faction: "player",
-        x: spot.x - body.radius - 8,
-        z: spot.z + 6,
-        heading: 0.4,
-        speed: 0,
-        standing: "hold",
-        hp: hull.hp,
-        hpMax: hull.hpMax,
-        shield: hull.shield,
-        shieldMax: hull.shieldMax,
-        armor: hull.armor,
-        cooldown: 0
-      }
-      if (system.id === state.currentSystemId) state.ships.push(scout)
-      else system.ships.push(scout)
-      pushLog(state, `${scout.name} slipped its moorings.`)
-    }
-  }
+  growSurfaceColonies(state, step)
 
   const driving = state.view !== "yard" && (Math.abs(intent.thrust) > 0 || Math.abs(intent.turn) > 0)
   for (const ship of state.ships) {

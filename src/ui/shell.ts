@@ -185,13 +185,16 @@ export class Shell {
     if (raid) raid.textContent = raidLine(state)
   }
 
-  showPause(): void {
+  showPause(state: UniverseState | null): void {
     this.screen = "pause"
+    const held = state?.tutorialDone
+      ? `<p id="pause-clock">${formatClock(state.universeSeconds)}</p><p class="note">Flight is held, the clock is not.</p>`
+      : `<p class="note">This starter pauses while this menu is open, including research and colony jobs. A live universe will not. Leaving without pausing lets the colony clock keep running.</p>`
     this.root.innerHTML = `
       <section class="menu pause">
         <div class="kicker">Paused</div>
         <h2>Hold position</h2>
-        <p class="note">This starter pauses while this menu is open, including research and colony jobs. A live universe will not. Leaving without pausing lets the colony clock keep running.</p>
+        ${held}
         <div class="stack">
           <button data-action="resume" type="button">Resume</button>
           <button data-action="replay" type="button">Replay briefing</button>
@@ -200,6 +203,11 @@ export class Shell {
           <button data-action="quit" type="button">Save and return to menu</button>
         </div>
       </section>`
+  }
+
+  touchPause(state: UniverseState): void {
+    const clock = document.getElementById("pause-clock")
+    if (clock) clock.textContent = formatClock(state.universeSeconds)
   }
 
   showPlay(): void {

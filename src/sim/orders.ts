@@ -7,10 +7,10 @@ export function stepHold(ship: ShipState, dt: number): void {
   ship.z += Math.cos(ship.heading) * ship.speed * dt
 }
 
-/** The patrol movement the flight tick already uses. */
-export function stepPatrol(ship: ShipState, dt: number): void {
+/** The patrol movement the flight tick already uses. Cruise defaults to the seated speed. */
+export function stepPatrol(ship: ShipState, dt: number, cruise = 10): void {
   ship.heading += 0.35 * dt
-  ship.speed += (10 - ship.speed) * Math.min(1, dt * 2)
+  ship.speed += (cruise - ship.speed) * Math.min(1, dt * 2)
   ship.x += Math.sin(ship.heading) * ship.speed * dt
   ship.z += Math.cos(ship.heading) * ship.speed * dt
 }

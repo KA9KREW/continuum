@@ -115,12 +115,19 @@ export function advanceProduction(state: UniverseState, seconds: number): number
   return total
 }
 
+/** Speed on the committed fitting. An uncommitted or engineless design keeps the seated cruise. */
+function committedPatrolSpeed(state: UniverseState): number {
+  const design = deriveDesign(state.fitting, state.research.known)
+  if (!design.valid || design.speed <= 0) return 10
+  return design.speed
+}
+
 /** Hold or Patrol keeps the movement it already has in flight. Mine stays put. No new fight. */
 function keepAwayOrder(state: UniverseState, step: number): void {
   if (!state.tutorialDone || step <= 0) return
   const ship = playerShip(state)
   if (ship.standing === "hold") stepHold(ship, step)
-  else if (ship.standing === "patrol") stepPatrol(ship, step)
+  else if (ship.standing === "patrol") stepPatrol(ship, step, committedPatrolSpeed(state))
 }
 
 export function formatDuration(seconds: number): string {

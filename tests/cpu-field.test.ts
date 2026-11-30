@@ -9,7 +9,8 @@ import { deskHtml } from "../src/ui/desk"
 describe("cpu field research", () => {
   it("advances the next physics tech after Laser Cannon and standings names it", () => {
     const state = createUniverse("cpu-field", "Ada", false)
-    const other = state.empires.find((empire) => !empire.isPlayer && empire.personality !== "warlord")!
+    const other = state.empires.find((empire) => !empire.isPlayer)!
+    other.personality = "warlord"
     other.research.known = ["physics-laser-cannon"]
     const project = availableTechs(other.research, raceById(other.raceId)!)[0]!
     expect(project.field).toBe("physics")

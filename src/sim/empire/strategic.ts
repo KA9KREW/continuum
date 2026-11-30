@@ -1,4 +1,4 @@
-import type { ColonySheet, Empire, Fleet, PlayerPosture, RaceProfile, Relation, ShipDesignDraft, Stance } from "../domain"
+import type { ColonySheet, Empire, Fleet, PlayerPosture, RaceProfile, Relation, ShipDesignDraft, Stance, TechField } from "../domain"
 import { buildingById } from "../content/buildings"
 import { POINT_FRIGATE, RAIDER } from "../content/examples"
 import { raceById } from "../content/races"
@@ -34,7 +34,7 @@ function cloneEmpire(empire: Empire): Empire {
   }
 }
 
-/** One legal project. After Laser Cannon, the next tech stays in that field. */
+/** One legal project. After Laser Cannon, the player's next tech stays in physics. */
 function nextProject(research: Empire["research"], race: RaceProfile) {
   const open = availableTechs(research, race)
   if (research.known.includes("physics-laser-cannon")) {
@@ -42,6 +42,22 @@ function nextProject(research: Empire["research"], race: RaceProfile) {
     if (physics) return physics
   }
   return open[0] ?? null
+}
+
+function personalityField(personality: Empire["personality"]): TechField {
+  switch (personality) {
+    case "science": return "computers"
+    case "trade": return "sociology"
+    case "honor": return "force-fields"
+    case "erratic": return "power"
+    case "warlord": return "physics"
+  }
+}
+
+/** The first legal tech in the field that personality studies. Finished techs stay known. */
+function nextPersonalityProject(research: Empire["research"], race: RaceProfile, personality: Empire["personality"]) {
+  const field = personalityField(personality)
+  return availableTechs(research, race).find((tech) => tech.field === field) ?? null
 }
 
 /** The one CPU whose home colony shares the player yard clock. */
@@ -120,9 +136,22 @@ export function stepEmpires(
       if (ticked.output.industry > 0) events.push(`${copy.name} industry advanced on ${colony.bodyId}.`)
       return ticked.colony
     })
-    if (!Object.values(copy.research.selected).some(Boolean)) {
-      const nextTech = nextProject(copy.research, race)
-      if (nextTech) copy.research = selectProject(copy.research, nextTech.id, race)
+    if (copy.isPlayer) {
+      if (!Object.values(copy.research.selected).some(Boolean)) {
+        const nextTech = nextProject(copy.research, race)
+        if (nextTech) copy.research = selectProject(copy.research, nextTech.id, race)
+      }
+    } else {
+      const field = personalityField(copy.personality)
+      for (const key of Object.keys(copy.research.selected) as TechField[]) {
+        if (key !== field) delete copy.research.selected[key]
+      }
+      const chosen = copy.research.selected[field]
+      if (!chosen || copy.research.known.includes(chosen)) {
+        delete copy.research.selected[field]
+        const nextTech = nextPersonalityProject(copy.research, race, copy.personality)
+        if (nextTech) copy.research = selectProject(copy.research, nextTech.id, race)
+      }
     }
     if (researchPoints > 0) {
       const invested = investResearch(copy.research, researchPoints, race)

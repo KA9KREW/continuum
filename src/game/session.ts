@@ -19,7 +19,7 @@ import type { DeskTab } from "../ui/desk"
 import { Shell } from "../ui/shell"
 import { BRIEFING, briefingView } from "../tutorial/briefing"
 
-type Screen = "menu" | "chart" | "playing" | "pause"
+type Screen = "menu" | "chart" | "playing" | "pause" | "away"
 
 export class Session {
   private readonly world: WorldView
@@ -65,25 +65,24 @@ export class Session {
 
   start(): void {
     const frame = (now: number) => {
-      const raw = Math.max(0, (now - this.last) / 1000)
+      const dt = Math.min(0.05, Math.max(0, (now - this.last) / 1000))
       this.last = now
-      this.frame(Math.min(0.05, raw), raw)
+      this.frame(dt)
       requestAnimationFrame(frame)
     }
     requestAnimationFrame(frame)
   }
 
-  private frame(dt: number, raw: number): void {
+  private frame(dt: number): void {
     if (this.screen === "playing" && this.state) {
       const beforeSurvey = this.state.lastSurveyedId
       const beforeBuild = homeBody(this.state).colony!.build
       const intent = this.desk ? emptyIntent() : this.intentFromKeys()
       this.pending = emptyIntent()
       tick(this.state, dt, intent)
-      if (raw > dt) advanceProduction(this.state, raw - dt)
       this.noteBriefing(intent, beforeSurvey, beforeBuild)
       this.advanceBriefing()
-      this.saveAccum += raw
+      this.saveAccum += dt
       if (this.saveAccum > 5) {
         writeSave(this.state)
         this.saveAccum = 0
@@ -96,19 +95,16 @@ export class Session {
       return
     }
 
+    if (this.screen === "away" && this.state) {
+      this.shell.touchAway(this.state)
+      this.world.sync(this.state, null, false, dt)
+      return
+    }
+
     if (this.screen === "menu") {
       this.preview.universeSeconds += dt
       this.world.sync(this.preview, null, true, dt)
       return
-    }
-
-    if (this.screen === "chart" && this.chartReturn === "playing" && this.state) {
-      advanceProduction(this.state, raw)
-      this.saveAccum += raw
-      if (this.saveAccum > 5) {
-        writeSave(this.state)
-        this.saveAccum = 0
-      }
     }
 
     const shown = this.state ?? this.preview
@@ -194,8 +190,7 @@ export class Session {
       case "continue": {
         const loaded = loadSave()
         if (!loaded) return
-        const away = loaded.savedAt ? Math.max(0, (Date.now() - loaded.savedAt) / 1000) : 0
-        advanceProduction(loaded, away)
+        this.settleReturn(loaded)
         this.state = loaded
         this.fitDraft = copyDesign(loaded.fitting)
         this.desk = null
@@ -207,6 +202,12 @@ export class Session {
         this.shell.showPlay()
         break
       }
+      case "leave-seat":
+        this.leaveSeat()
+        break
+      case "return-seat":
+        this.returnToSeat()
+        break
       case "chart":
         this.chartReturn = this.screen === "pause" ? "pause" : this.screen === "playing" ? "playing" : "menu"
         this.screen = "chart"
@@ -276,6 +277,31 @@ export class Session {
       default:
         break
     }
+  }
+
+  private settleReturn(state: UniverseState): void {
+    if (typeof state.awaySince !== "number") return
+    advanceProduction(state, (Date.now() - state.awaySince) / 1000)
+    state.awaySince = null
+  }
+
+  private leaveSeat(): void {
+    if (!this.state || this.screen !== "playing") return
+    this.desk = null
+    this.state.awaySince = Date.now()
+    writeSave(this.state)
+    this.screen = "away"
+    this.shell.showAway(this.state)
+  }
+
+  private returnToSeat(): void {
+    if (!this.state || this.screen !== "away") return
+    this.settleReturn(this.state)
+    writeSave(this.state)
+    this.last = performance.now()
+    this.screen = "playing"
+    this.world.setUniverse(this.state)
+    this.shell.showPlay()
   }
 
   private paintMenu(confirming = this.confirming): void {

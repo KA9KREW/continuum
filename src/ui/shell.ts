@@ -17,6 +17,7 @@ import type { Standing, UniverseState } from "../sim/types"
 import type { ShipDesignDraft } from "../sim/domain"
 import type { BriefingView } from "../tutorial/briefing"
 import { PLANET_COLOR, STAR_COLOR } from "../render/placeholders"
+import { awayBrief, formatElapsed } from "../sim/away"
 import { deskHtml, type DeskTab } from "./desk"
 
 export class Shell {
@@ -120,6 +121,44 @@ export class Shell {
       </section>`
   }
 
+  showAway(state: UniverseState): void {
+    this.screen = "away"
+    const since = state.awaySince ?? Date.now()
+    const brief = awayBrief(state, (Date.now() - since) / 1000)
+    this.root.innerHTML = `
+      <section class="menu away">
+        <div class="kicker">Seat empty</div>
+        <h2>${escapeAttr(brief.raceName)}</h2>
+        <p class="note">The laboratories and the colony queue keep the universe clock. Leaving the seat is not pause. The pause menu still holds this starter.</p>
+        <p class="note">Away <strong id="away-for">${formatElapsed((Date.now() - since) / 1000)}</strong>. Returning applies one catch-up, eight hours at most.</p>
+        <div class="section-label">Research</div>
+        <p id="away-research">${escapeAttr(brief.research)}</p>
+        <p class="note" id="away-research-eta">ETA ${escapeAttr(brief.researchEta)}</p>
+        <div class="section-label">Colony queue</div>
+        <p id="away-queue">${escapeAttr(brief.queue)}</p>
+        <p class="note" id="away-queue-eta">ETA ${escapeAttr(brief.queueEta)}</p>
+        <div class="stack">
+          <button data-action="return-seat" type="button">Return to seat</button>
+        </div>
+      </section>`
+  }
+
+  touchAway(state: UniverseState): void {
+    const slot = document.getElementById("away-for")
+    if (!slot || typeof state.awaySince !== "number") return
+    const elapsed = Math.max(0, (Date.now() - state.awaySince) / 1000)
+    slot.textContent = elapsed > 8 * 60 * 60 ? `${formatElapsed(8 * 60 * 60)} (catch-up capped)` : formatElapsed(elapsed)
+    const brief = awayBrief(state, elapsed)
+    const research = document.getElementById("away-research")
+    const researchEta = document.getElementById("away-research-eta")
+    const queue = document.getElementById("away-queue")
+    const queueEta = document.getElementById("away-queue-eta")
+    if (research) research.textContent = brief.research
+    if (researchEta) researchEta.textContent = `ETA ${brief.researchEta}`
+    if (queue) queue.textContent = brief.queue
+    if (queueEta) queueEta.textContent = `ETA ${brief.queueEta}`
+  }
+
   showPause(): void {
     this.screen = "pause"
     this.root.innerHTML = `
@@ -151,6 +190,7 @@ export class Shell {
           <button data-action="desk:colony" type="button">Colony</button>
           <button data-action="desk:map" type="button">Map</button>
           <button data-action="desk:standings" type="button">Standings</button>
+          <button data-action="leave-seat" type="button">Away</button>
         </nav>
         <section id="desk" class="desk" hidden></section>
         <section class="card left" id="target">
@@ -187,7 +227,7 @@ export class Shell {
           </div>
         </section>
         <div class="logline" id="log"></div>
-        <div class="hint">W S thrust · A D turn · Space fire · M chart · F survey · N colonize · J lane · G yard · C scout · 1 2 3 orders · Esc pause</div>
+        <div class="hint">W S thrust · A D turn · Space fire · M chart · F survey · N colonize · J lane · G yard · C scout · 1 2 3 orders · Esc pause · Away leaves the seat</div>
       </div>`
   }
 

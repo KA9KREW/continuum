@@ -9,6 +9,7 @@ export function loadSave(): UniverseState | null {
     const parsed = JSON.parse(raw) as UniverseState
     if (!parsed || parsed.seed == null || !parsed.bodies || !parsed.ships || !parsed.catalog || !parsed.currentSystemId) return null
     if (!parsed.race || !parsed.research || !parsed.fitting || !parsed.empires || !parsed.relations) return null
+    if (typeof parsed.awaySince !== "number") parsed.awaySince = null
     return parsed
   } catch {
     return null
@@ -16,7 +17,6 @@ export function loadSave(): UniverseState | null {
 }
 
 export function writeSave(state: UniverseState): void {
-  state.savedAt = Date.now()
   localStorage.setItem(KEY, JSON.stringify(state))
 }
 

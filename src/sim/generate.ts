@@ -179,7 +179,8 @@ export function createUniverse(seed: string, commander: string, withTutorial: bo
     fitting,
     research: playerEmpire?.research ?? { known: [], progress: {}, selected: {}, weights: { biology: 0.125, chemistry: 0.125, computers: 0.125, construction: 0.125, "force-fields": 0.125, physics: 0.125, power: 0.125, sociology: 0.125 } },
     empires,
-    relations: initialRelations(empires)
+    relations: initialRelations(empires),
+    awaySince: null
   }
 }
 

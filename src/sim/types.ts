@@ -115,8 +115,8 @@ export interface UniverseState {
   research: ResearchState
   empires: Empire[]
   relations: Relation[]
-  /** Wall-clock milliseconds of the last save. Absent on older saves. */
-  savedAt?: number
+  /** Wall-clock milliseconds when the commander left the seat. Null while seated. */
+  awaySince: number | null
 }
 
 export interface Intent {

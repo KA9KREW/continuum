@@ -1,12 +1,17 @@
+import { buildingById } from "./content/buildings"
 import { raceById } from "./content/races"
+import { techById } from "./content/techs"
+import { stepColony } from "./colony/economy"
 import { combatHull } from "./combat/volley"
+import { TECH_FIELDS } from "./domain"
 import { stepEmpires } from "./empire/strategic"
 import { deriveDesign } from "./ships/design"
 import { bodyPosition, homeBody } from "./space"
 import type { UniverseState } from "./types"
 
-const SLICE_SECONDS = 30
-const MAX_AWAY_SECONDS = 24 * 60 * 60
+const SLICE_SECONDS = 60
+/** One return cannot apply more than a stale save's whole gap. */
+export const AWAY_CAP_SECONDS = 8 * 60 * 60
 
 function sheetsFor(state: UniverseState) {
   const sheets = []
@@ -70,13 +75,96 @@ export function runProduction(state: UniverseState, step: number): void {
 }
 
 export function advanceProduction(state: UniverseState, seconds: number): number {
-  const total = Math.min(MAX_AWAY_SECONDS, Math.max(0, seconds))
+  const total = Math.min(AWAY_CAP_SECONDS, Math.max(0, seconds))
   let left = total
   while (left > 0) {
     const step = Math.min(SLICE_SECONDS, left)
     runProduction(state, step)
     left -= step
   }
-  if (total >= 1) pushLog(state, "Colonies and research kept working while you were away.")
+  if (total >= 1) pushLog(state, "Colonies and research kept working while the seat was empty.")
   return total
+}
+
+export function formatDuration(seconds: number): string {
+  if (!Number.isFinite(seconds)) return "no output"
+  if (seconds <= 0) return "on return"
+  return formatElapsed(seconds)
+}
+
+export function formatElapsed(seconds: number): string {
+  const span = Math.max(0, Math.ceil(seconds))
+  const hours = Math.floor(span / 3600)
+  const minutes = Math.floor((span % 3600) / 60)
+  if (hours > 0) return `${hours}h ${minutes}m`
+  if (minutes > 0) return `${minutes}m`
+  return `${span}s`
+}
+
+export interface AwayBrief {
+  raceName: string
+  research: string
+  researchEta: string
+  queue: string
+  queueEta: string
+}
+
+function playerColony(state: UniverseState) {
+  return state.empires.find((empire) => empire.isPlayer)?.colonies[0] ?? null
+}
+
+function outputPerSecond(state: UniverseState): { industry: number; research: number } {
+  const colony = playerColony(state)
+  if (!colony) return { industry: 0, research: 0 }
+  let site = null
+  for (const system of state.catalog) {
+    if (system.id !== colony.systemId) continue
+    const body = system.bodies.find((entry) => entry.id === colony.bodyId)
+    if (!body) break
+    site = { kind: body.kind, minerals: body.minerals, habitability: body.habitability, radius: body.radius }
+  }
+  if (!site) return { industry: 0, research: 0 }
+  const probed = stepColony(colony, state.race, site, 60)
+  return { industry: probed.output.industry / 60, research: probed.output.research / 60 }
+}
+
+function share(state: UniverseState, field: (typeof TECH_FIELDS)[number]): number {
+  const sum = TECH_FIELDS.reduce((total, key) => total + Math.max(0, state.research.weights[key] ?? 0), 0)
+  if (sum <= 0) return 1 / TECH_FIELDS.length
+  return Math.max(0, state.research.weights[field] ?? 0) / sum
+}
+
+/** Status for the empty seat. Elapsed time is wall clock already owed, capped at eight hours. */
+export function awayBrief(state: UniverseState, elapsedSeconds: number): AwayBrief {
+  const owed = Math.min(AWAY_CAP_SECONDS, Math.max(0, elapsedSeconds))
+  const rates = outputPerSecond(state)
+  const colony = playerColony(state)
+  const selected = TECH_FIELDS.map((field) => {
+    const id = state.research.selected[field]
+    const tech = id ? techById(id) : null
+    return tech ? { field, tech } : null
+  }).filter((entry) => entry != null)
+  const current = selected.slice().sort((a, b) => (state.research.progress[b.tech.id] ?? 0) - (state.research.progress[a.tech.id] ?? 0))[0]
+  let research = "No project selected. The next open technology starts on return."
+  let researchEta = "—"
+  if (current) {
+    const bonus = state.race.research * (state.race.lucky ? 1.05 : 1)
+    const perSecond = rates.research * share(state, current.field) * bonus
+    const have = state.research.progress[current.tech.id] ?? 0
+    const remaining = Math.max(0, current.tech.cost - have)
+    const eta = perSecond > 0 ? remaining / perSecond - owed : Number.POSITIVE_INFINITY
+    research = `${current.tech.name} · ${Math.floor(have)}/${current.tech.cost}`
+    researchEta = formatDuration(eta)
+  }
+  const job = colony?.queue[0]
+  let queue = "The ways are clear."
+  let queueEta = "—"
+  if (job && colony) {
+    const named = job.kind === "building" ? (buildingById(job.targetId)?.name ?? job.targetId) : state.fitting.name
+    const need = Math.max(0, job.cost - job.spent - colony.stockpile.industry)
+    const eta = rates.industry > 0 ? need / rates.industry - owed : Number.POSITIVE_INFINITY
+    queue = `${named} · ${Math.floor(job.spent)}/${job.cost}`
+    queueEta = formatDuration(eta)
+  }
+  return { raceName: state.race.name, research, researchEta, queue, queueEta }
 }

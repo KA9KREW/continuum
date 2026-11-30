@@ -452,6 +452,9 @@ function unsettledRow(state: UniverseState, site: { id: string; name: string; sy
   const label = `${site.name} · ${site.system} · ${site.kind}`
   if (!live) return `<li>${escapeAttr(label)}</li>`
   const choice = unsettledChoice(state, site.id)
+  if (choice && choice !== "system" && choice !== "colonize" && choice !== "far") {
+    return `<li>${escapeAttr(label)} <button data-action="unsettled-lane:${site.id}" type="button">Take the lane</button></li>`
+  }
   if (choice === "system" || choice === null) return `<li>${escapeAttr(label)}</li>`
   const selected = state.selectedId === site.id ? "is-on" : ""
   const row = `<button data-action="unsettled:${site.id}" type="button" class="${selected}">${escapeAttr(label)}</button>`

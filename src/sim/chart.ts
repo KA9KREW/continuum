@@ -43,12 +43,13 @@ export function chartUnsettledSites(state: UniverseState): { id: string; name: s
   return sites
 }
 
-/** Colonize when this unsettled site is in the current system and inside survey range. Another system names only the system. */
-export function unsettledChoice(state: UniverseState, bodyId: string): "colonize" | "far" | "system" | null {
+/** Colonize in survey range. Another system names the system, and the jump target when that gate is in range. */
+export function unsettledChoice(state: UniverseState, bodyId: string): "colonize" | "far" | "system" | string | null {
   const site = chartUnsettledSites(state).find((entry) => entry.id === bodyId)
   if (!site) return null
   const system = state.catalog.find((entry) => entry.bodies.some((body) => body.id === bodyId))
-  if (!system || system.id !== state.currentSystemId) return "system"
+  if (!system) return null
+  if (system.id !== state.currentSystemId) return laneTarget(state, system.id) ?? "system"
   const body = state.bodies.find((entry) => entry.id === bodyId)
   if (!body || !inRange(state, body, SURVEY_PADDING)) return "far"
   return "colonize"

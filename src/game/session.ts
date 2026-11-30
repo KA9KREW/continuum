@@ -197,6 +197,10 @@ export class Session {
       this.chooseColony(action)
       return
     }
+    if (action.startsWith("unsettled-lane:")) {
+      this.takeUnsettledLane(action)
+      return
+    }
     if (action.startsWith("unsettled-found:") || action.startsWith("unsettled:")) {
       this.chooseUnsettled(action)
       return
@@ -420,6 +424,19 @@ export class Session {
     this.custom = { ...this.custom, specials: has ? this.custom.specials.filter((entry) => entry !== id) : [...this.custom.specials, id] }
     this.useCustom = false
     this.paintMenu()
+  }
+
+  private takeUnsettledLane(action: string): void {
+    const state = this.state
+    if (!state || this.screen !== "chart" || this.chartReturn === "menu") return
+    const id = action.slice(action.indexOf(":") + 1)
+    const choice = unsettledChoice(state, id)
+    if (!choice || choice === "colonize" || choice === "far" || choice === "system") return
+    state.selectedId = `gate:${choice}`
+    this.laneColonyId = null
+    this.pending.jump = true
+    this.screen = "playing"
+    this.shell.showPlay()
   }
 
   private chooseUnsettled(action: string): void {

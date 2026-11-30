@@ -1,3 +1,4 @@
+import { COMPONENTS } from "../content/components"
 import { RAIDER } from "../content/examples"
 import { hullById } from "../content/hulls"
 import { raceById } from "../content/races"
@@ -247,14 +248,28 @@ interface ArmedBattery {
   empireId: string
 }
 
-function missileBattery(bases: number): DesignStats {
-  const design = cover(
-    deriveDesign(
+function missileBattery(bases: number, known: readonly string[] = []): DesignStats {
+  const laser = COMPONENTS.find((entry) => entry.techId === "physics-laser-cannon" && entry.kind === "weapon") ?? null
+  const wantLaser = laser != null && laser.techId != null && known.includes(laser.techId)
+  const parts = [
+    { slot: "gun", componentId: "nuclear-missile" },
+    ...(wantLaser && laser ? [{ slot: "beam", componentId: laser.id }] : [])
+  ]
+  const techs = ["chemistry-nuclear-missile", ...(wantLaser && laser?.techId ? [laser.techId] : [])]
+  let design = deriveDesign({ id: "battery", name: "Missile Base", hullId: "frigate", parts }, techs)
+  if (!design.valid) {
+    design = deriveDesign(
       { id: "battery", name: "Missile Base", hullId: "frigate", parts: [{ slot: "gun", componentId: "nuclear-missile" }] },
       ["chemistry-nuclear-missile"]
-    ),
-    20
-  )
+    )
+  }
+  const laserId = laser && design.weapons.some((weapon) => weapon.componentId === laser.id) ? laser.id : null
+  const laserProfile = laser?.weapon ? { ...laser.weapon } : null
+  cover(design, 20)
+  if (laserId && laserProfile) {
+    const mounted = design.weapons.find((weapon) => weapon.componentId === laserId)
+    if (mounted) mounted.profile = laserProfile
+  }
   design.structure = 48 * bases
   return design
 }
@@ -285,7 +300,7 @@ function yardBattery(state: UniverseState): ArmedBattery | null {
   if (!yard || !colony || colony.systemId !== state.currentSystemId) return null
   const bases = colony.buildings.find((entry) => entry.id === "missile-base")?.count ?? 0
   if (bases <= 0) return null
-  return { name: "Missile Base", design: missileBattery(bases), empireId: yard.id }
+  return { name: "Missile Base", design: missileBattery(bases, yard.research.known), empireId: yard.id }
 }
 
 function fightBattery(state: UniverseState): ArmedBattery | null {
@@ -521,9 +536,9 @@ function ownedColony(state: UniverseState, body: BodyState): { empire: Empire; c
   return null
 }
 
-function colonyArms(colony: ColonyEconomy, body: BodyState): ArmedBattery | null {
+function colonyArms(colony: ColonyEconomy, body: BodyState, known: readonly string[] = []): ArmedBattery | null {
   const bases = colony.buildings.find((entry) => entry.id === "missile-base")?.count ?? 0
-  if (bases > 0) return { name: "Missile Base", design: missileBattery(bases), empireId: colony.ownerId }
+  if (bases > 0) return { name: "Missile Base", design: missileBattery(bases, known), empireId: colony.ownerId }
   const garrison = body.colony?.garrison ?? 0
   if (garrison <= 0) return null
   const design = cover(
@@ -623,7 +638,7 @@ export function bombard(state: UniverseState): void {
     return
   }
   const ledger = habitatLedger(body)
-  const arms = colonyArms(owned.colony, body)
+  const arms = colonyArms(owned.colony, body, owned.empire.research.known)
   if (arms) {
     const struck = volley(state, owned.empire.id, arms.design, arms.name)
     if (struck.alive) {
@@ -668,6 +683,13 @@ export function claimFallenColony(state: UniverseState): void {
   fallen.colony.habitatHp = Math.min(LIVABLE_HABITAT, fallen.colony.habitatMax > 0 ? fallen.colony.habitatMax : LIVABLE_HABITAT)
   if (fallen.colony.habitatHp < 1) fallen.colony.habitatHp = LIVABLE_HABITAT
   pushLog(state, `${fallen.name} is yours.`)
+}
+
+/** Weapon components on the empire's built combatant in the current fight. The battery wins over a squadron hull. */
+export function combatantMounts(state: UniverseState, empireId: string): string[] {
+  const ships = fights.get(state)?.battle.ships.filter((ship) => ship.empireId === empireId && ship.alive) ?? []
+  const built = ships.find((ship) => ship.id === BATTERY_ID) ?? ships[0]
+  return built?.mounts.map((mount) => mount.componentId) ?? []
 }
 
 /** The home colony's battery, if this fight is in the home system and the battery is still up. */

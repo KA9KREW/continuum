@@ -19,6 +19,7 @@ import type { ShipDesignDraft } from "../sim/domain"
 import type { BriefingView } from "../tutorial/briefing"
 import { PLANET_COLOR, STAR_COLOR } from "../render/placeholders"
 import { awayBrief, formatElapsed } from "../sim/away"
+import { raidLine } from "../sim/raid"
 import { deskHtml, type DeskTab } from "./desk"
 
 export class Shell {
@@ -132,6 +133,7 @@ export class Shell {
         <h2>${escapeAttr(brief.raceName)}</h2>
         <p class="note">The laboratories and the colony queue keep the universe clock. Leaving the seat is not pause. The pause menu still holds this starter.</p>
         <p class="note">Away <strong id="away-for">${formatElapsed((Date.now() - since) / 1000)}</strong>. Returning applies one catch-up, eight hours at most.</p>
+        <p class="note" id="away-raid">${escapeAttr(raidLine(state))}</p>
         <div class="section-label">Research</div>
         <p id="away-research">${escapeAttr(brief.research)}</p>
         <p class="note" id="away-research-eta">ETA ${escapeAttr(brief.researchEta)}</p>
@@ -158,6 +160,8 @@ export class Shell {
     if (researchEta) researchEta.textContent = `ETA ${brief.researchEta}`
     if (queue) queue.textContent = brief.queue
     if (queueEta) queueEta.textContent = `ETA ${brief.queueEta}`
+    const raid = document.getElementById("away-raid")
+    if (raid) raid.textContent = raidLine(state)
   }
 
   showPause(): void {

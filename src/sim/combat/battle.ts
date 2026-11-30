@@ -176,13 +176,18 @@ function moveShip(state: BattleState, ship: BattleShip, dt: number): void {
   steer(ship, heading, dt, distance > 28 ? ship.maxSpeed : ship.maxSpeed * 0.45)
 }
 
+function held(state: BattleState, attackerEmpire: string | undefined, targetEmpire: string | undefined): boolean {
+  return !!state.shieldPlayer && (attackerEmpire === "player" || targetEmpire === "player")
+}
+
 function fire(state: BattleState, ship: BattleShip): void {
   const target = targetOf(state, ship)
   for (const mount of ship.mounts) {
     if (mount.disabled) continue
-    const profile = findProfile(ship, mount.componentId)
-    if (!profile || !target || mount.timer > 0) continue
-    if (!weaponCanBear(ship, target, profile, mount.arcCenter, mount.arcWidth)) continue
+    const stored = findProfile(ship, mount.componentId)
+    if (!stored || !target || mount.timer > 0) continue
+    if (!weaponCanBear(ship, target, stored, mount.arcCenter, mount.arcWidth)) continue
+    const profile = held(state, ship.empireId, target.empireId) ? { ...stored, damage: 0 } : stored
     mount.timer = profile.cooldown / Math.max(0.25, mount.integrity)
     if (profile.mode === "beam") {
       const distance = Math.hypot(target.x - ship.x, target.z - ship.z)
@@ -240,6 +245,7 @@ function rememberProfiles(ship: BattleShip, designWeapons: { componentId: string
 function pointDefense(state: BattleState, dt: number): void {
   for (const ship of state.ships) {
     if (!ship.alive || !ship.pd) continue
+    if (held(state, ship.empireId, undefined)) continue
     ship.pd.timer -= dt
     if (ship.pd.timer > 0) continue
     let best: Projectile | null = null
@@ -272,7 +278,8 @@ function moveShots(state: BattleState, dt: number): void {
     shot.z += Math.cos(shot.heading) * shot.speed * dt
     if (!target) continue
     if (Math.hypot(target.x - shot.x, target.z - shot.z) > 1.8) continue
-    applyHit(target, shot, roll(state))
+    const damage = held(state, shot.empireId, target.empireId) ? 0 : shot.damage
+    applyHit(target, { ...shot, damage }, roll(state))
     shot.hp = 0
     log(state, {
       time: state.time,

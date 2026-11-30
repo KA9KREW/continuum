@@ -10,6 +10,7 @@ import type { BodyState, ColonyState, ShipState, UniverseState } from "../types"
 import type { BattleShip, BattleState, DesignStats } from "../domain"
 import { foundOutpost } from "../empire/generate"
 import { yardEmpire } from "../empire/strategic"
+import { playerShielded } from "../raid"
 import { createBattle, stepBattle } from "./battle"
 import { combatHull } from "./volley"
 
@@ -434,6 +435,7 @@ export function stepLocalFight(state: UniverseState, dt: number, playerFiring: b
     pushLog(state, `${threat.empire.name} Squadron is in the ${state.systemName} system.`)
   }
   const battle = ensureBattle(state, threat.empire, threat.fleet, design, killed, mates)
+  battle.shieldPlayer = playerShielded(state)
   const current = fights.get(state)
   if (current) current.announced = true
   const player = playerShip(state)
@@ -599,6 +601,7 @@ function volley(state: UniverseState, empireId: string, design: DesignStats, nam
       shipDefense: 1
     }
   ])
+  battle.shieldPlayer = playerShielded(state)
   const target = battle.ships[1]!
   target.maxSpeed = 0
   target.accel = 0
@@ -615,6 +618,17 @@ function volley(state: UniverseState, empireId: string, design: DesignStats, nam
   return { structure: Math.max(0, target.structure), alive: target.alive }
 }
 
+function playerHolds(state: UniverseState, body: BodyState): boolean {
+  const player = state.empires.find((entry) => entry.isPlayer)
+  return !!player?.colonies.some((colony) => colony.systemId === state.currentSystemId && colony.bodyId === body.id)
+}
+
+function ownColonyInRange(state: UniverseState, body: BodyState | undefined): boolean {
+  if (!body?.colony || !state.tutorialDone || state.view !== "helm") return false
+  if (!playerHolds(state, body)) return false
+  return inRange(state, body, SURVEY_PADDING) || inRange(state, body, YARD_PADDING)
+}
+
 /** Selected hostile colony within survey or yard range. Own, neutral, and allied colonies are excluded. */
 export function canBombard(state: UniverseState): boolean {
   if (!state.tutorialDone || state.view !== "helm") return false
@@ -627,17 +641,29 @@ export function canBombard(state: UniverseState): boolean {
 
 /** One volley against an armed battery, then habitat if that battery is down or destroyed by the volley. */
 export function bombard(state: UniverseState): void {
-  if (!canBombard(state)) return
   const body = state.bodies.find((entry) => entry.id === state.selectedId)
+  const own = ownColonyInRange(state, body)
+  if (!canBombard(state) && !own) return
   if (!body) return
-  const owned = ownedColony(state, body)
-  if (!owned) return
+  const owned = own ? null : ownedColony(state, body)
+  if (!own && !owned) return
   const fitted = deriveDesign(state.fitting, state.research.known)
   if (!fitted.valid || fitted.weapons.length === 0) {
     pushLog(state, "The fitting has no gun for a bombardment.")
     return
   }
+  if (playerShielded(state)) {
+    pushLog(state, "Raid protection holds. The guns stay silent.")
+    return
+  }
   const ledger = habitatLedger(body)
+  if (own) {
+    const habitat = volley(state, "pirate", habitatDesign(Math.max(1, ledger.habitatHp)), "Habitat")
+    ledger.habitatHp = Math.min(ledger.habitatHp, habitat.structure)
+    pushLog(state, `Bombardment hits the ${body.name} habitat.`)
+    return
+  }
+  if (!owned) return
   const arms = colonyArms(owned.colony, body, owned.empire.research.known)
   if (arms) {
     const struck = volley(state, owned.empire.id, arms.design, arms.name)

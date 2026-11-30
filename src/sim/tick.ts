@@ -1,4 +1,5 @@
 import { runProduction } from "./away"
+import { playerShielded } from "./raid"
 import { isColonySite } from "./catalog"
 import { BELT_CUTTER } from "./content/examples"
 import { bombard, claimFallenColony, isFleetShip, stepLocalFight } from "./combat/encounter"
@@ -210,6 +211,7 @@ function driveOff(state: UniverseState, body: BodyState): void {
 }
 
 function rakeOrbit(state: UniverseState, body: BodyState): void {
+  if (playerShielded(state)) return
   const ship = playerShip(state)
   const gunner = pawn("garrison", "Garrison", "pirate", 0, 0, 0, 8)
   const hull = pawn("orbit", ship.name, "player", 0, 8, Math.PI, ship.hp)
@@ -260,23 +262,24 @@ export function stepPadRaid(state: UniverseState, step: number): void {
   const aheadX = state.yardX + Math.sin(heading) * 8
   const aheadZ = state.yardZ + Math.cos(heading) * 8
   const garrison = body.colony.garrison
+  const quiet = playerShielded(state)
   const attacker = pawn("trooper", "Trooper", "player", state.yardX, state.yardZ, heading, trooper.hp)
-  if (garrison > 0) {
+  if (!quiet && garrison > 0) {
     const defender = pawn("garrison", "Garrison", "pirate", aheadX, aheadZ, heading + Math.PI, garrison * 4)
     resolveShot(attacker, defender, gun, state.race.shipAttack, 1)
     body.colony.garrison = Math.max(0, Math.ceil(defender.hp / 4))
-  } else {
+  } else if (!quiet) {
     const defender = pawn("habitat", body.name, "pirate", aheadX, aheadZ, heading + Math.PI, body.colony.habitatHp)
     resolveShot(attacker, defender, gun, state.race.shipAttack, 1)
     body.colony.habitatHp = Math.max(0, defender.hp)
   }
-  if (garrison > 0) {
+  if (!quiet && garrison > 0) {
     const reply = pawn("garrison", "Garrison", "pirate", aheadX, aheadZ, heading + Math.PI, garrison)
     const soldier = pawn("trooper", "Trooper", "player", state.yardX, state.yardZ, heading, trooper.hp)
     const landed = resolveShot(reply, soldier, deriveDesign(BELT_CUTTER, []), 1, 1)
     trooper.hp = Math.max(0, soldier.hp)
     if ((landed === "hit" || landed === "kill") && inRange(state, body, YARD_PADDING)) rakeOrbit(state, body)
-  } else {
+  } else if (!quiet) {
     trooper.hp = Math.max(0, trooper.hp - 2)
   }
   if (trooper.hp <= 0) {

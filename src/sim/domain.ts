@@ -396,4 +396,6 @@ export interface BattleState {
   projectiles: Projectile[]
   log: CombatEvent[]
   outcome: null | { winnerEmpireId: string | null; reason: string }
+  /** While set, the player empire deals no damage and takes none. CPU and pirates still hit each other. */
+  shieldPlayer?: boolean
 }

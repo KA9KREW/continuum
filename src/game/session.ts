@@ -9,7 +9,7 @@ import { activeColony } from "../sim/colony/active"
 import { normalizeAllocation } from "../sim/colony/economy"
 import { releaseContact } from "../sim/combat/encounter"
 import { setStance } from "../sim/diplomacy/relations"
-import { orderFleetForStance, orderPlayerFleet } from "../sim/empire/strategic"
+import { orderFleetForStance, orderPlayerFleet, sendPlayerFleet } from "../sim/empire/strategic"
 import { TECH_FIELDS, type AttributeKey, type ShipDesignDraft, type Stance } from "../sim/domain"
 import { createUniverse } from "../sim/generate"
 import { selectProject } from "../sim/research/engine"
@@ -213,7 +213,7 @@ export class Session {
       this.editFit(action)
       return
     }
-    if (this.state && (action.startsWith("research:") || action.startsWith("weight:") || action.startsWith("alloc:") || action.startsWith("queue-building:") || action.startsWith("stance:") || action.startsWith("fleet-order:") || action.startsWith("colony-select:"))) {
+    if (this.state && (action.startsWith("research:") || action.startsWith("weight:") || action.startsWith("alloc:") || action.startsWith("queue-building:") || action.startsWith("stance:") || action.startsWith("fleet-order:") || action.startsWith("fleet-lane:") || action.startsWith("colony-select:"))) {
       this.editEmpire(action)
       return
     }
@@ -581,6 +581,13 @@ export class Session {
       const fleet = empire?.fleets.find((entry) => entry.id === fleetId)
       if (!fleet) return
       orderPlayerFleet(fleet, posture, state.currentSystemId, home.systemId)
+      return
+    }
+    if (action.startsWith("fleet-lane:")) {
+      if (!state.tutorialDone) return
+      const systemId = action.slice("fleet-lane:".length)
+      if (!empire || systemId === state.currentSystemId || !state.catalog.some((entry) => entry.id === systemId)) return
+      for (const fleet of empire.fleets) sendPlayerFleet(fleet, systemId)
       return
     }
     if (action.startsWith("alloc:")) {

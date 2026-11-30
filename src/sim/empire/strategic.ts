@@ -211,6 +211,11 @@ export function orderPlayerFleet(fleet: Fleet, posture: PlayerPosture, currentSy
   else if (posture === "hold") fleet.systemId = currentSystemId
 }
 
+/** Same defend placement as hold, aimed at a named system. */
+export function sendPlayerFleet(fleet: Fleet, systemId: string): void {
+  orderPlayerFleet(fleet, "hold", systemId, systemId)
+}
+
 /** A following fleet arrives in the system the commander just entered. */
 export function catchPlayerFollow(empire: Empire, systemId: string): void {
   if (!empire.isPlayer) return

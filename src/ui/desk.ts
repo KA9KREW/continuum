@@ -182,8 +182,12 @@ function mapPage(state: UniverseState): string {
       return `<li><button data-action="overview-site:${site.id}" type="button" class="${on}">${esc(site.name)} · ${esc(site.kind)} · ${site.distance.toFixed(0)}</button></li>`
     })
     .join("")
+  const playerFleets = state.empires.find((empire) => empire.isPlayer)?.fleets ?? []
   const lanes = gatesFor(state)
-    .map((gate) => `<li>Lane to ${esc(gate.name)} · lane · ${distance(ship.x, ship.z, gate.x, gate.z).toFixed(0)}</li>`)
+    .map((gate) => {
+      const send = state.tutorialDone && playerFleets.length > 0 ? ` <button data-action="fleet-lane:${gate.id}" type="button">Send fleet</button>` : ""
+      return `<li>Lane to ${esc(gate.name)} · lane · ${distance(ship.x, ship.z, gate.x, gate.z).toFixed(0)}${send}</li>`
+    })
     .join("")
   const ships = state.ships
     .map((other) => `<li>${esc(other.name)} · ${other.hull} · ${distance(ship.x, ship.z, other.x, other.z).toFixed(0)}</li>`)
@@ -200,7 +204,10 @@ function mapPage(state: UniverseState): string {
         const posture = fleet.posture ?? "hold"
         const label = posture === "home" ? "stay home" : posture
         const commands = (["hold", "follow", "home"] as const)
-          .map((id) => `<button data-action="fleet-order:${fleet.id}:${id}" type="button" class="${posture === id ? "is-on" : ""}">${id === "home" ? "Stay home" : id === "follow" ? "Follow" : "Hold"}</button>`)
+          .map((id) => {
+            const on = posture === id && (id !== "hold" || fleet.systemId === state.currentSystemId)
+            return `<button data-action="fleet-order:${fleet.id}:${id}" type="button" class="${on ? "is-on" : ""}">${id === "home" ? "Stay home" : id === "follow" ? "Follow" : "Hold"}</button>`
+          })
           .join("")
         return `<li>${esc(hulls || state.fitting.name)} · ${esc(empire.name)} · ${esc(where)}${here} · ${esc(label)} <span class="actions">${commands}</span></li>`
       }

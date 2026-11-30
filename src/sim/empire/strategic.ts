@@ -106,11 +106,12 @@ export function stepEmpires(
       if (ticked.output.industry > 0) events.push(`${copy.name} industry advanced on ${colony.bodyId}.`)
       return ticked.colony
     })
-    if (!Object.values(copy.research.selected).some(Boolean)) {
+    const studies = copy.isPlayer || copy.id === builderId
+    if (studies && !Object.values(copy.research.selected).some(Boolean)) {
       const nextTech = availableTechs(copy.research, race)[0]
       if (nextTech) copy.research = selectProject(copy.research, nextTech.id, race)
     }
-    if (researchPoints > 0) {
+    if (studies && researchPoints > 0) {
       const invested = investResearch(copy.research, researchPoints, race)
       copy.research = invested.state
       for (const tech of invested.discovered) events.push(`${copy.name} discovered ${tech.name}.`)

@@ -244,10 +244,11 @@ function standingsPage(state: UniverseState): string {
       const score = standing ? Math.round(standing.score) : 0
       const stance = standing?.stance ?? "peace"
       const held = empire.colonies.map((colony) => colonyName(state, colony)).join(", ")
+      const studied = empire.research.known.map((id) => techById(id)?.name ?? id).join(", ")
       const choices = (["peace", "truce", "trade", "alliance", "war"] as const)
         .map((next) => `<button data-action="stance:${empire.id}:${next}" type="button" class="${stance === next ? "is-on" : ""}">${next}</button>`)
         .join("")
-      return `<article class="swatch"><h3>${esc(empire.name)}</h3><p>${esc(empire.personality)} · ${stance} · ${score}${held ? ` · holds ${esc(held)}` : ""}</p><div class="actions">${choices}</div></article>`
+      return `<article class="swatch"><h3>${esc(empire.name)}</h3><p>${esc(empire.personality)} · ${stance} · ${score}${held ? ` · holds ${esc(held)}` : ""}${studied ? ` · knows ${esc(studied)}` : ""}</p><div class="actions">${choices}</div></article>`
     })
     .join("")
   return `

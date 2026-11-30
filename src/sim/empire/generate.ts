@@ -4,6 +4,7 @@ import { PRESET_RACES, raceById } from "../content/races"
 import { POINT_FRIGATE } from "../content/examples"
 import { hashString, mulberry32 } from "../rng"
 import { blankResearch } from "../research/engine"
+import { seedYardJob, yardEmpire } from "./strategic"
 
 export interface EmpireBody {
   id: string
@@ -126,5 +127,7 @@ export function generateEmpires(seed: string, systems: readonly EmpireSystem[], 
     })
     empires.push(empire)
   }
+  const yard = yardEmpire(empires)
+  if (yard) seedYardJob(yard)
   return empires
 }

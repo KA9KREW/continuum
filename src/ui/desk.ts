@@ -198,8 +198,19 @@ function mapPage(state: UniverseState): string {
         return `<li>${esc(hulls || state.fitting.name)} · ${esc(empire.name)} · ${esc(where)}${here} · ${esc(label)} <span class="actions">${commands}</span></li>`
       }
       const stance = relationBetween(state.relations, "player", empire.id)?.stance ?? "peace"
-      return `<li>${esc(empire.name)} Squadron · ${esc(empire.name)} · ${stance} · ${esc(where)}${here} · ${esc(order)}</li>`
+      return `<li>${esc(hulls || `${empire.name} Squadron`)} · ${esc(empire.name)} · ${stance} · ${esc(where)}${here} · ${esc(order)}</li>`
     })
+    .join("")
+  const batteries = state.empires
+    .filter((empire) => !empire.isPlayer)
+    .flatMap((empire) =>
+      empire.colonies
+        .filter((colony) => (colony.buildings.find((building) => building.id === "missile-base")?.count ?? 0) > 0)
+        .map((colony) => {
+          const where = state.catalog.find((system) => system.id === colony.systemId)?.name ?? colony.systemId
+          return `<li>${esc(empire.name)} battery · ${esc(empire.name)} · ${esc(where)}</li>`
+        })
+    )
     .join("")
   return `
     <div class="kicker">Overview</div>
@@ -212,7 +223,7 @@ function mapPage(state: UniverseState): string {
     <div class="section-label">Ships</div>
     <ul>${ships}</ul>
     <div class="section-label">Fleets</div>
-    <ul>${fleets || "<li>No fleets</li>"}</ul>
+    <ul>${fleets}${batteries}${(fleets || batteries) ? "" : "<li>No fleets</li>"}</ul>
     <button data-action="desk:close" type="button">Close</button>`
 }
 

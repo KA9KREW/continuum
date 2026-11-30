@@ -3,7 +3,7 @@ import { raceById } from "./content/races"
 import { techById } from "./content/techs"
 import { stepColony } from "./colony/economy"
 import { TECH_FIELDS, type Empire } from "./domain"
-import { stepEmpires } from "./empire/strategic"
+import { stepEmpires, yardEmpire } from "./empire/strategic"
 import { deriveDesign } from "./ships/design"
 import type { UniverseState } from "./types"
 
@@ -38,16 +38,31 @@ export function runProduction(state: UniverseState, step: number): void {
   if (step <= 0) return
   const playerEmpire = state.empires.find((empire) => empire.isPlayer)
   const queued = playerEmpire?.colonies.flatMap((colony) => colony.queue.filter((job) => job.kind === "ship").map((job) => ({ colonyId: colony.id, id: job.id }))) ?? []
+  const builder = yardEmpire(state.empires)
+  const yardShips = builder?.colonies[0]?.queue.filter((job) => job.kind === "ship").map((job) => ({ id: job.id, targetId: job.targetId })) ?? []
   const stepped = stepEmpires(state.empires, state.relations, sheetsFor(state), step, (empire) => (empire.isPlayer ? state.race : raceById(empire.raceId)))
   state.empires = stepped.empires
   state.relations = stepped.relations
   const ruled = state.empires.find((empire) => empire.isPlayer)
-  if (!ruled) return
-  state.research = ruled.research
-  for (const job of queued) {
-    const colony = ruled.colonies.find((entry) => entry.id === job.colonyId)
-    if (!colony || colony.queue.some((entry) => entry.id === job.id)) continue
-    commissionFleetmate(state, ruled)
+  if (ruled) {
+    state.research = ruled.research
+    for (const job of queued) {
+      const colony = ruled.colonies.find((entry) => entry.id === job.colonyId)
+      if (!colony || colony.queue.some((entry) => entry.id === job.id)) continue
+      commissionFleetmate(state, ruled)
+    }
+  }
+  const built = state.empires.find((empire) => empire.id === builder?.id)
+  const home = built?.colonies[0]
+  if (!built || !home) return
+  const left = new Set(home.queue.map((job) => job.id))
+  for (const job of yardShips) {
+    if (left.has(job.id)) continue
+    const fleet = built.fleets[0]
+    if (!fleet) continue
+    const group = fleet.ships.find((ship) => ship.designId === job.targetId)
+    if (group) group.count += 1
+    else fleet.ships.push({ designId: job.targetId, count: 1 })
   }
 }
 

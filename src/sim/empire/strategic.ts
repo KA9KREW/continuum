@@ -1,8 +1,11 @@
-import type { ColonySheet, Empire, Fleet, PlayerPosture, RaceProfile, Relation, Stance } from "../domain"
+import type { ColonySheet, Empire, Fleet, PlayerPosture, RaceProfile, Relation, ShipDesignDraft, Stance } from "../domain"
+import { buildingById } from "../content/buildings"
+import { POINT_FRIGATE, RAIDER } from "../content/examples"
 import { raceById } from "../content/races"
 import { stepColony } from "../colony/economy"
 import { desireWar, driftRelations, setStance } from "../diplomacy/relations"
 import { availableTechs, investResearch, selectProject } from "../research/engine"
+import { deriveDesign } from "../ships/design"
 
 export interface EmpireStep {
   empires: Empire[]
@@ -31,6 +34,53 @@ function cloneEmpire(empire: Empire): Empire {
   }
 }
 
+/** The one CPU whose home colony shares the player yard clock. */
+export function yardEmpire<T extends { isPlayer: boolean; personality: string }>(empires: readonly T[]): T | null {
+  const cpu = empires.filter((empire) => !empire.isPlayer)
+  return cpu.find((empire) => empire.personality === "warlord") ?? cpu[0] ?? null
+}
+
+function legalHull(empire: Empire): ShipDesignDraft | null {
+  const known = empire.research.known
+  if (deriveDesign(RAIDER, known).valid) return RAIDER
+  const own = empire.designs.find((design) => deriveDesign(design, known).valid)
+  if (own) return own
+  if (deriveDesign(POINT_FRIGATE, known).valid) return POINT_FRIGATE
+  return null
+}
+
+/** One catalog job on the yard empire's home colony. A missile base if it has none, otherwise one legal hull. */
+export function seedYardJob(empire: Empire): void {
+  const colony = empire.colonies[0]
+  if (!colony || colony.queue.length > 0) return
+  const armed = colony.buildings.some((building) => building.id === "missile-base" && building.count > 0)
+  if (!armed) {
+    const base = buildingById("missile-base")
+    if (!base) return
+    colony.queue.push({
+      id: `${empire.id}-battery`,
+      kind: "building",
+      targetId: base.id,
+      cost: base.cost,
+      spent: 0,
+      duration: 1,
+      elapsed: 0
+    })
+    return
+  }
+  const draft = legalHull(empire)
+  if (!draft) return
+  colony.queue.push({
+    id: `${empire.id}-hull`,
+    kind: "ship",
+    targetId: draft.id,
+    cost: deriveDesign(draft, empire.research.known).cost,
+    spent: 0,
+    duration: 1,
+    elapsed: 0
+  })
+}
+
 export function stepEmpires(
   empires: readonly Empire[],
   relations: readonly Relation[],
@@ -39,13 +89,16 @@ export function stepEmpires(
   raceOf: (empire: Empire) => RaceProfile | null = (empire) => raceById(empire.raceId)
 ): EmpireStep {
   const events: string[] = []
+  const builderId = yardEmpire(empires)?.id ?? null
   let nextRelations = driftRelations(relations, dtSeconds)
   const nextEmpires = empires.map((empire) => {
     const copy = cloneEmpire(empire)
     const race = raceOf(copy)
     if (!race) return copy
     let researchPoints = 0
-    copy.colonies = copy.colonies.map((colony) => {
+    copy.colonies = copy.colonies.map((colony, index) => {
+      const onClock = copy.isPlayer || (copy.id === builderId && index === 0)
+      if (!onClock) return colony
       const sheet = sheets.find((entry) => entry.systemId === colony.systemId && entry.bodyId === colony.bodyId)
       if (!sheet) return colony
       const ticked = stepColony(colony, race, sheet, dtSeconds)

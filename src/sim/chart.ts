@@ -43,6 +43,11 @@ export function chartUnsettledSites(state: UniverseState): { id: string; name: s
   return sites
 }
 
+/** How many colony sites are still open. The count is the unsettled list. */
+export function chartOpenSites(state: UniverseState): number {
+  return chartUnsettledSites(state).length
+}
+
 /** Colonize in survey range. Another system names the system, and the jump target when that gate is in range. */
 export function unsettledChoice(state: UniverseState, bodyId: string): "colonize" | "far" | "system" | string | null {
   const site = chartUnsettledSites(state).find((entry) => entry.id === bodyId)

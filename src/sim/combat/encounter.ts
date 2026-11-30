@@ -7,6 +7,7 @@ import { deriveDesign } from "../ships/design"
 import { SURVEY_PADDING, YARD_PADDING, inRange, playerShip } from "../space"
 import type { BodyState, ColonyState, ShipState, UniverseState } from "../types"
 import type { BattleShip, BattleState, DesignStats } from "../domain"
+import { foundOutpost } from "../empire/generate"
 import { yardEmpire } from "../empire/strategic"
 import { createBattle, stepBattle } from "./battle"
 import { combatHull } from "./volley"
@@ -482,6 +483,7 @@ export function stepLocalFight(state: UniverseState, dt: number, playerFiring: b
     for (const id of gone) if (!current.killed.includes(id)) current.killed.push(id)
   }
   state.ships = state.ships.filter((ship) => !isFleetShip(ship.id) || ship.hp > 0)
+  claimFallenColony(state)
   const hostiles = battle.ships.filter((ship) => ship.empireId !== "player")
   const living = hostiles.filter((ship) => ship.alive)
   const fallingBack = living.length > 0 && living.every((ship) => ship.order.kind === "retreat")
@@ -632,7 +634,40 @@ export function bombard(state: UniverseState): void {
   }
   const habitat = volley(state, owned.empire.id, habitatDesign(Math.max(1, ledger.habitatHp)), "Habitat")
   ledger.habitatHp = Math.min(ledger.habitatHp, habitat.structure)
+  if (ledger.habitatHp <= 0) claimFallenColony(state)
   pushLog(state, `Bombardment hits the ${body.name} habitat.`)
+}
+
+const LIVABLE_HABITAT = 20
+
+/** Habitat at zero changes owner while the ship is in survey or yard range, or the fight that dropped it is still current. */
+export function claimFallenColony(state: UniverseState): void {
+  if (!state.tutorialDone) return
+  const selected = state.bodies.find((entry) => entry.id === state.selectedId)
+  const fallen =
+    selected?.colony && selected.colony.habitatHp <= 0
+      ? selected
+      : fights.get(state)
+        ? state.bodies.find((entry) => entry.colony && entry.colony.habitatHp <= 0) ?? null
+        : null
+  if (!fallen?.colony || fallen.colony.habitatHp > 0) return
+  const owned = ownedColony(state, fallen)
+  if (!owned || !atWar(state, owned.empire.id)) return
+  const reached = inRange(state, fallen, SURVEY_PADDING) || inRange(state, fallen, YARD_PADDING)
+  if (!reached && !fights.get(state)) return
+  const player = state.empires.find((empire) => empire.isPlayer)
+  if (!player) return
+  owned.empire.colonies = owned.empire.colonies.filter((colony) => colony.id !== owned.colony.id)
+  foundOutpost(player, state.currentSystemId, fallen.id)
+  const taken = player.colonies.find((colony) => colony.systemId === state.currentSystemId && colony.bodyId === fallen.id)
+  if (taken) {
+    taken.queue = []
+    taken.stockpile = { food: 0, industry: 0, research: 0 }
+    taken.buildings = []
+  }
+  fallen.colony.habitatHp = Math.min(LIVABLE_HABITAT, fallen.colony.habitatMax > 0 ? fallen.colony.habitatMax : LIVABLE_HABITAT)
+  if (fallen.colony.habitatHp < 1) fallen.colony.habitatHp = LIVABLE_HABITAT
+  pushLog(state, `${fallen.name} is yours.`)
 }
 
 /** The home colony's battery, if this fight is in the home system and the battery is still up. */

@@ -218,6 +218,8 @@ function mapPage(state: UniverseState): string {
     <p>Press M for the chart. Bodies, lanes, and ships are nearby. Laid hulls and foreign squadrons are fleets, on the same clock as research.</p>
     <div class="section-label">Bodies</div>
     <ul>${bodies}</ul>
+    <div class="section-label">Colonies</div>
+    <ul>${colonyOwners(state)}</ul>
     <div class="section-label">Lanes</div>
     <ul>${lanes}</ul>
     <div class="section-label">Ships</div>
@@ -227,23 +229,31 @@ function mapPage(state: UniverseState): string {
     <button data-action="desk:close" type="button">Close</button>`
 }
 
+function colonyOwners(state: UniverseState): string {
+  const lines = state.empires.flatMap((empire) => empire.colonies.map((colony) => `<li>${esc(colonyName(state, colony))} · ${esc(empire.name)}</li>`))
+  return lines.join("") || "<li>No colonies</li>"
+}
+
 function standingsPage(state: UniverseState): string {
+  const player = state.empires.find((empire) => empire.isPlayer)
+  const yours = player?.colonies.map((colony) => colonyName(state, colony)).join(", ") || "none"
   const rows = state.empires
     .filter((empire) => !empire.isPlayer)
     .map((empire) => {
       const standing = relationBetween(state.relations, "player", empire.id)
       const score = standing ? Math.round(standing.score) : 0
       const stance = standing?.stance ?? "peace"
+      const held = empire.colonies.map((colony) => colonyName(state, colony)).join(", ")
       const choices = (["peace", "truce", "trade", "alliance", "war"] as const)
         .map((next) => `<button data-action="stance:${empire.id}:${next}" type="button" class="${stance === next ? "is-on" : ""}">${next}</button>`)
         .join("")
-      return `<article class="swatch"><h3>${esc(empire.name)}</h3><p>${esc(empire.personality)} · ${stance} · ${score}</p><div class="actions">${choices}</div></article>`
+      return `<article class="swatch"><h3>${esc(empire.name)}</h3><p>${esc(empire.personality)} · ${stance} · ${score}${held ? ` · holds ${esc(held)}` : ""}</p><div class="actions">${choices}</div></article>`
     })
     .join("")
   return `
     <div class="kicker">Standings</div>
     <h2>Other empires</h2>
-    <p>Stance and score come from the diplomacy rules. A choice here is an order, not a wish.</p>
+    <p>You hold ${esc(yours)}. Stance and score come from the diplomacy rules. A choice here is an order, not a wish.</p>
     <div class="chart-grid">${rows}</div>
     <button data-action="desk:close" type="button">Close</button>`
 }

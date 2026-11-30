@@ -10,7 +10,7 @@ import { TECH_FIELDS, type ColonyEconomy, type ResearchState, type ShipDesignDra
 import { normalizeAllocation } from "../sim/colony/economy"
 import { relationBetween } from "../sim/diplomacy/relations"
 import { deriveDesign } from "../sim/ships/design"
-import { colonyChoice, helmUnsettledSites, type ColonyChoice } from "../sim/chart"
+import { colonyChoice, helmOpenSiteLine, helmUnsettledSites, type ColonyChoice } from "../sim/chart"
 import { bodyPosition, distance, gatesFor, playerShip } from "../sim/space"
 import type { UniverseState } from "../sim/types"
 
@@ -226,6 +226,7 @@ function mapPage(state: UniverseState): string {
     <div class="section-label">Bodies</div>
     <ul>${bodies}</ul>
     <div class="section-label">Open sites</div>
+    <p class="note">${esc(helmOpenSiteLine(state))}</p>
     <ul>${open || "<li>No open sites</li>"}</ul>
     <div class="section-label">Colonies</div>
     <ul>${colonyOwners(state)}</ul>

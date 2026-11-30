@@ -48,6 +48,11 @@ export function chartOpenSites(state: UniverseState): number {
   return chartUnsettledSites(state).length
 }
 
+/** Current system and how many open colony sites the helm list shows. */
+export function helmOpenSiteLine(state: UniverseState): string {
+  return `${state.systemName} · ${helmUnsettledSites(state).length} open colony sites`
+}
+
 /** Unsettled colony sites in the current system, with distance from the ship. */
 export function helmUnsettledSites(state: UniverseState): { id: string; name: string; kind: string; distance: number }[] {
   const ship = playerShip(state)

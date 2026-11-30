@@ -12,6 +12,7 @@ import {
 } from "../sim/catalog"
 import { canBombard } from "../sim/combat/encounter"
 import { GARRISON_COST } from "../sim/colony/garrison"
+import { hullById } from "../sim/content/hulls"
 import { COLONY_COST, SCOUT_COST, YARD_PADDING, findBody, formatClock, gatesFor, homeBody, inRange, playerShip } from "../sim/space"
 import { ATTRIBUTE_KEYS, PRESET_RACES, RACE_BUDGET, SPECIALS, compileRace, raceCost } from "../sim/content/races"
 import type { RaceDraft } from "../sim/content/races"
@@ -281,7 +282,9 @@ export class Shell {
     const clock = document.getElementById("clock")
     if (!where || !clock) return
     const ship = playerShip(state)
-    where.textContent = `${state.systemName} · ${state.race.name} · ${ship.name} · hull ${Math.ceil(ship.hp)}/${ship.hpMax} · ${Math.round(ship.speed)} u/s · seed ${state.seed}`
+    const hullName = state.tutorialDone ? hullById(state.fitting.hullId)?.name : null
+    const hull = hullName ? `${hullName} ${Math.ceil(ship.hp)}/${ship.hpMax}` : `hull ${Math.ceil(ship.hp)}/${ship.hpMax}`
+    where.textContent = `${state.systemName} · ${state.race.name} · ${ship.name} · ${hull} · ${Math.round(ship.speed)} u/s · seed ${state.seed}`
     where.dataset.view = state.view
     clock.textContent = formatClock(state.universeSeconds)
 

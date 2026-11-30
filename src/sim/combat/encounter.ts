@@ -15,6 +15,15 @@ import { combatHull } from "./volley"
 
 const RAIDER_TECH = ["chemistry-nuclear-missile", "construction-missile-base"]
 
+/** The design the battle step fires. Weapons come from the seated ship when a fitting has been committed. */
+function seatedDesign(state: UniverseState, fallback: DesignStats): DesignStats {
+  const derived = deriveDesign(state.fitting, state.research.known)
+  const base = derived.valid && derived.weapons.length > 0 ? derived : fallback
+  const mounted = playerShip(state).weapons
+  if (!mounted?.length) return base
+  return { ...base, weapons: mounted.map((weapon) => ({ componentId: weapon.componentId, profile: { ...weapon.profile } })) }
+}
+
 interface Mate {
   id: string
   fleetId: string
@@ -337,8 +346,7 @@ function ensureBattle(state: UniverseState, empire: Empire, fleet: Fleet, design
   const sameSide = (armed?.empireId ?? null) === (battery?.empireId ?? null)
   if (existing && existing.fleetId === fleet.id && aliveFit && matesFit && haveBattery === Boolean(battery) && sameSide) return existing.battle
   const player = playerShip(state)
-  const playerDesign = deriveDesign(state.fitting, state.research.known)
-  const fitted = playerDesign.valid && playerDesign.weapons.length > 0 ? playerDesign : design
+  const fitted = seatedDesign(state, design)
   const race = raceById(empire.raceId)
   const spawns = [
     {
@@ -445,9 +453,8 @@ function ensureBeltBattle(state: UniverseState, pirates: readonly ShipState[]): 
     wanted.every((id, index) => id === aliveIds[index])
   if (existing && same) return existing.battle
   const player = playerShip(state)
-  const playerDesign = deriveDesign(state.fitting, state.research.known)
   const cutter = deriveDesign(BELT_CUTTER, [])
-  const fitted = playerDesign.valid && playerDesign.weapons.length > 0 ? playerDesign : cutter
+  const fitted = seatedDesign(state, cutter)
   const battle = createBattle(hashString(`${state.seed}:belt:${state.currentSystemId}`), [
     {
       id: player.id,
@@ -703,7 +710,7 @@ function habitatDesign(hitPoints: number): DesignStats {
 /** One connecting shot from the player's fitting. Stops when that shot lands. */
 function volley(state: UniverseState, empireId: string, design: DesignStats, name: string): { structure: number; alive: boolean } {
   const player = playerShip(state)
-  const fitted = deriveDesign(state.fitting, state.research.known)
+  const fitted = seatedDesign(state, deriveDesign(state.fitting, state.research.known))
   const battle = createBattle(hashString(`${state.seed}:bombard:${empireId}:${name}`), [
     {
       id: player.id,

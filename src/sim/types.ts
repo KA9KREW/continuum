@@ -1,4 +1,4 @@
-import type { Empire, RaceProfile, Relation, ResearchState, ShipDesignDraft } from "./domain"
+import type { Empire, RaceProfile, Relation, ResearchState, ShipDesignDraft, WeaponProfile } from "./domain"
 
 export type StarClass =
   | "O"
@@ -73,6 +73,8 @@ export interface ShipState {
   shieldMax: number
   armor: number
   cooldown: number
+  /** Weapons copied from the committed fitting. The battle step reads these. */
+  weapons?: { componentId: string; profile: WeaponProfile }[]
 }
 
 export interface StoredSystem {

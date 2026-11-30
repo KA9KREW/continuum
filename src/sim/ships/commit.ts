@@ -8,7 +8,7 @@ export function commitFitting(state: UniverseState, draft: ShipDesignDraft): boo
   if (!stats.valid) return false
   state.fitting = { id: draft.id, name: draft.name, hullId: draft.hullId, parts: draft.parts.map((part) => ({ ...part })) }
   const player = state.ships.find((ship) => ship.id === state.playerShipId)
-  if (player) {
+  if (player && state.tutorialDone) {
     const hull = combatHull(stats, state.race.shipDefense)
     const ratio = player.hpMax > 0 ? player.hp / player.hpMax : 1
     player.hpMax = hull.hpMax
@@ -16,6 +16,8 @@ export function commitFitting(state: UniverseState, draft: ShipDesignDraft): boo
     player.shieldMax = hull.shieldMax
     player.shield = hull.shield
     player.armor = hull.armor
+    player.speed = stats.speed
+    player.weapons = stats.weapons.map((weapon) => ({ componentId: weapon.componentId, profile: { ...weapon.profile } }))
   }
   const empire = state.empires.find((entry) => entry.isPlayer)
   if (empire) empire.designs = [state.fitting]

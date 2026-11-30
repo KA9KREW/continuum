@@ -49,25 +49,30 @@ function legalHull(empire: Empire): ShipDesignDraft | null {
   return null
 }
 
-/** One catalog job on the yard empire's home colony. A missile base if it has none, otherwise one legal hull. */
-export function seedYardJob(empire: Empire): void {
+/** The home colony queues a missile base when it has none. */
+export function seedBatteryJob(empire: Empire): void {
   const colony = empire.colonies[0]
   if (!colony || colony.queue.length > 0) return
   const armed = colony.buildings.some((building) => building.id === "missile-base" && building.count > 0)
-  if (!armed) {
-    const base = buildingById("missile-base")
-    if (!base) return
-    colony.queue.push({
-      id: `${empire.id}-battery`,
-      kind: "building",
-      targetId: base.id,
-      cost: base.cost,
-      spent: 0,
-      duration: 1,
-      elapsed: 0
-    })
-    return
-  }
+  if (armed) return
+  const base = buildingById("missile-base")
+  if (!base) return
+  colony.queue.push({
+    id: `${empire.id}-battery`,
+    kind: "building",
+    targetId: base.id,
+    cost: base.cost,
+    spent: 0,
+    duration: 1,
+    elapsed: 0
+  })
+}
+
+/** One catalog job on the yard empire's home colony. A missile base if it has none, otherwise one legal hull. */
+export function seedYardJob(empire: Empire): void {
+  seedBatteryJob(empire)
+  const colony = empire.colonies[0]
+  if (!colony || colony.queue.length > 0) return
   const draft = legalHull(empire)
   if (!draft) return
   colony.queue.push({
@@ -97,7 +102,7 @@ export function stepEmpires(
     if (!race) return copy
     let researchPoints = 0
     copy.colonies = copy.colonies.map((colony, index) => {
-      const onClock = copy.isPlayer || (copy.id === builderId && index === 0)
+      const onClock = copy.isPlayer || index === 0
       if (!onClock) return colony
       const sheet = sheets.find((entry) => entry.systemId === colony.systemId && entry.bodyId === colony.bodyId)
       if (!sheet) return colony

@@ -21,7 +21,7 @@ interface LocalFight {
 const fights = new WeakMap<UniverseState, LocalFight>()
 
 export function isFleetShip(id: string): boolean {
-  return id.startsWith("fleet-")
+  return id.startsWith("fleet-") || id.startsWith("mate-")
 }
 
 function pushLog(state: UniverseState, text: string): void {
@@ -126,15 +126,58 @@ function adopt(battleShip: BattleShip, world: ShipState): void {
   battleShip.alive = world.hp > 0
 }
 
-function ensureBattle(state: UniverseState, empire: Empire, fleet: Fleet, design: DesignStats, killed: readonly string[]): BattleState {
-  const wanted = [state.playerShipId, ...shipIds(fleet, killed)]
-  const existing = fights.get(state)
-  if (existing && existing.fleetId === fleet.id && existing.battle.ships.filter((ship) => ship.alive).every((ship) => wanted.includes(ship.id))) {
-    return existing.battle
+function ensureFollowing(state: UniverseState, killed: readonly string[]): string[] {
+  const empire = state.empires.find((entry) => entry.isPlayer)
+  const fleet = empire?.fleets.find((entry) => entry.posture === "follow" && entry.systemId === state.currentSystemId)
+  const count = fleet?.ships.reduce((total, group) => total + group.count, 0) ?? 0
+  if (!fleet || count <= 0) {
+    if (state.ships.some((ship) => ship.id.startsWith("mate-"))) state.ships = state.ships.filter((ship) => !ship.id.startsWith("mate-"))
+    return []
   }
+  const design = deriveDesign(state.fitting, state.research.known)
+  if (!design.valid) return []
+  const hull = combatHull(design, state.race.shipDefense)
+  const player = playerShip(state)
+  const ids: string[] = []
+  for (let index = 0; index < count; index++) {
+    const id = `mate-${fleet.id}-${index}`
+    if (killed.includes(id)) continue
+    ids.push(id)
+    if (state.ships.some((ship) => ship.id === id)) continue
+    const angle = player.heading - Math.PI * 0.5
+    state.ships.push({
+      id,
+      name: state.fitting.name,
+      hull: "starter",
+      faction: "player",
+      x: player.x + Math.sin(angle) * (42 + index * 18),
+      z: player.z + Math.cos(angle) * (42 + index * 18),
+      heading: player.heading,
+      speed: 0,
+      standing: "hold",
+      hp: hull.hp,
+      hpMax: hull.hpMax,
+      shield: hull.shield,
+      shieldMax: hull.shieldMax,
+      armor: hull.armor,
+      cooldown: 0
+    })
+    pushLog(state, `${state.fitting.name} joins the fight.`)
+  }
+  return ids
+}
+
+function ensureBattle(state: UniverseState, empire: Empire, fleet: Fleet, design: DesignStats, killed: readonly string[], mates: readonly string[]): BattleState {
+  const wanted = [state.playerShipId, ...shipIds(fleet, killed), ...mates]
+  const existing = fights.get(state)
+  const present = new Set(existing?.battle.ships.map((ship) => ship.id) ?? [])
+  const aliveFit = existing?.battle.ships.filter((ship) => ship.alive).every((ship) => wanted.includes(ship.id)) ?? false
+  const matesFit = mates.every((id) => present.has(id))
+  if (existing && existing.fleetId === fleet.id && aliveFit && matesFit) return existing.battle
   const player = playerShip(state)
   const playerDesign = deriveDesign(state.fitting, state.research.known)
   const fitted = playerDesign.valid && playerDesign.weapons.length > 0 ? playerDesign : design
+  const mateDesign = playerDesign.valid ? playerDesign : fitted
   const race = raceById(empire.raceId)
   const spawns = [
     {
@@ -158,6 +201,17 @@ function ensureBattle(state: UniverseState, empire: Empire, fleet: Fleet, design
       design,
       shipAttack: race?.shipAttack ?? 1,
       shipDefense: race?.shipDefense ?? 1
+    })),
+    ...state.ships.filter((ship) => mates.includes(ship.id)).map((ship) => ({
+      id: ship.id,
+      name: ship.name,
+      empireId: "player",
+      x: ship.x,
+      z: ship.z,
+      heading: ship.heading,
+      design: mateDesign,
+      shipAttack: state.race.shipAttack,
+      shipDefense: state.race.shipDefense
     }))
   ]
   const battle = createBattle(hashString(fleet.id), spawns)
@@ -195,10 +249,11 @@ export function stepLocalFight(state: UniverseState, dt: number, playerFiring: b
   const fight = fights.get(state)
   const killed = fight?.fleetId === threat.fleet.id ? fight.killed : []
   const design = ensureSquadron(state, threat.empire, threat.fleet, killed)
+  const mates = ensureFollowing(state, killed)
   if (!fights.get(state)?.announced) {
     pushLog(state, `${threat.empire.name} Squadron is in the ${state.systemName} system.`)
   }
-  const battle = ensureBattle(state, threat.empire, threat.fleet, design, killed)
+  const battle = ensureBattle(state, threat.empire, threat.fleet, design, killed, mates)
   const current = fights.get(state)
   if (current) current.announced = true
   const player = playerShip(state)
@@ -244,7 +299,7 @@ export function stepLocalFight(state: UniverseState, dt: number, playerFiring: b
     for (const id of gone) if (!current.killed.includes(id)) current.killed.push(id)
   }
   state.ships = state.ships.filter((ship) => !isFleetShip(ship.id) || ship.hp > 0)
-  const hostiles = battle.ships.filter((ship) => ship.id !== player.id)
+  const hostiles = battle.ships.filter((ship) => ship.empireId !== "player")
   const living = hostiles.filter((ship) => ship.alive)
   const fallingBack = living.length > 0 && living.every((ship) => ship.order.kind === "retreat")
   if (living.length === 0 || fallingBack) {

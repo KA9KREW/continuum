@@ -5,6 +5,8 @@ import { techById } from "./content/techs"
 import { stepColony } from "./colony/economy"
 import { TECH_FIELDS, type Empire } from "./domain"
 import { stepEmpires, yardEmpire } from "./empire/strategic"
+import { stepHold, stepPatrol } from "./orders"
+import { playerShip } from "./space"
 import { deriveDesign } from "./ships/design"
 import type { UniverseState } from "./types"
 
@@ -106,10 +108,19 @@ export function advanceProduction(state: UniverseState, seconds: number): number
   while (left > 0) {
     const step = Math.min(SLICE_SECONDS, left)
     runProduction(state, step)
+    keepAwayOrder(state, step)
     left -= step
   }
   if (total >= 1) pushLog(state, "Colonies and research kept working while the seat was empty.")
   return total
+}
+
+/** Hold or Patrol keeps the movement it already has in flight. Mine stays put. No new fight. */
+function keepAwayOrder(state: UniverseState, step: number): void {
+  if (!state.tutorialDone || step <= 0) return
+  const ship = playerShip(state)
+  if (ship.standing === "hold") stepHold(ship, step)
+  else if (ship.standing === "patrol") stepPatrol(ship, step)
 }
 
 export function formatDuration(seconds: number): string {

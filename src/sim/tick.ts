@@ -1,4 +1,5 @@
 import { runProduction } from "./away"
+import { stepHold, stepPatrol } from "./orders"
 import { playerShielded } from "./raid"
 import { isColonySite } from "./catalog"
 import { BELT_CUTTER } from "./content/examples"
@@ -54,14 +55,11 @@ function steerToward(ship: ShipState, x: number, z: number, dt: number, stopAt: 
 
 function autopilot(state: UniverseState, ship: ShipState, dt: number): void {
   if (ship.standing === "hold") {
-    ship.speed = Math.max(0, ship.speed - 18 * dt)
-    integrate(ship, dt)
+    stepHold(ship, dt)
     return
   }
   if (ship.standing === "patrol") {
-    ship.heading += 0.35 * dt
-    ship.speed += (10 - ship.speed) * Math.min(1, dt * 2)
-    integrate(ship, dt)
+    stepPatrol(ship, dt)
     return
   }
   const home = homeBody(state)

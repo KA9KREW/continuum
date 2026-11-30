@@ -305,6 +305,7 @@ function headingError(ship: ShipState, x: number, z: number): number {
 function commitSystem(state: UniverseState): void {
   const system = state.catalog.find((entry) => entry.id === state.currentSystemId)
   if (!system) return
+  state.ships = state.ships.filter((ship) => ship.faction !== "pirate" || isFleetShip(ship.id) || ship.hp > 0)
   system.bodies = state.bodies
   system.star = state.star
   system.name = state.systemName

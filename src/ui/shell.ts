@@ -126,7 +126,7 @@ export class Shell {
       <section class="menu pause">
         <div class="kicker">Paused</div>
         <h2>Hold position</h2>
-        <p class="note">This starter pauses while the menu is open. A live universe will not.</p>
+        <p class="note">This starter pauses while this menu is open, including research and colony jobs. A live universe will not. Leaving without pausing lets the colony clock keep running.</p>
         <div class="stack">
           <button data-action="resume" type="button">Resume</button>
           <button data-action="replay" type="button">Replay briefing</button>

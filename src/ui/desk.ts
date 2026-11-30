@@ -100,7 +100,7 @@ function researchPage(state: UniverseState): string {
   return `
     <div class="kicker">Research</div>
     <h2>${esc(state.race.name)} laboratories</h2>
-    <p>Eight fields. Points from the colonies arrive on the universe clock while you are at the helm. This starter still pauses when the pause menu is open.</p>
+    <p>Eight fields. Colony research points arrive on the universe clock while you are at the helm and while you are away. This starter still pauses when the pause menu is open.</p>
     <div class="chart-grid">${rows}</div>
     <button data-action="desk:close" type="button">Close</button>`
 }
@@ -119,6 +119,7 @@ function colonyPage(state: UniverseState): string {
     <div class="kicker">Colony</div>
     <h2>${esc(colony.bodyId)}</h2>
     <p>Pop ${colony.population.toFixed(1)} / ${colony.maxPopulation.toFixed(1)}. Food ${colony.stockpile.food.toFixed(1)}. Industry ${colony.stockpile.industry.toFixed(1)}. Research ${colony.stockpile.research.toFixed(1)}. Pollution ${colony.pollution.toFixed(1)}. Morale ${colony.morale.toFixed(2)}.</p>
+    <p>Jobs finish from the industry stockpile on that same clock, including while you are away from the helm. The pause menu still holds this starter.</p>
     <p>Allocation food ${Math.round(alloc.food * 100)}% · industry ${Math.round(alloc.industry * 100)}% · research ${Math.round(alloc.research * 100)}%.</p>
     <div class="actions">
       <button data-action="alloc:food:1" type="button">Food +</button>

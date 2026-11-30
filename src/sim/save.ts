@@ -16,6 +16,7 @@ export function loadSave(): UniverseState | null {
 }
 
 export function writeSave(state: UniverseState): void {
+  state.savedAt = Date.now()
   localStorage.setItem(KEY, JSON.stringify(state))
 }
 

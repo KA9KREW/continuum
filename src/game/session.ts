@@ -1,3 +1,4 @@
+import { advanceProduction } from "../sim/away"
 import { BUILDINGS } from "../sim/content/buildings"
 import { POINT_FRIGATE } from "../sim/content/examples"
 import { ATTRIBUTE_KEYS, compileRace, raceById } from "../sim/content/races"
@@ -64,24 +65,25 @@ export class Session {
 
   start(): void {
     const frame = (now: number) => {
-      const dt = Math.min(0.05, (now - this.last) / 1000)
+      const raw = Math.max(0, (now - this.last) / 1000)
       this.last = now
-      this.frame(dt)
+      this.frame(Math.min(0.05, raw), raw)
       requestAnimationFrame(frame)
     }
     requestAnimationFrame(frame)
   }
 
-  private frame(dt: number): void {
+  private frame(dt: number, raw: number): void {
     if (this.screen === "playing" && this.state) {
       const beforeSurvey = this.state.lastSurveyedId
       const beforeBuild = homeBody(this.state).colony!.build
       const intent = this.desk ? emptyIntent() : this.intentFromKeys()
       this.pending = emptyIntent()
       tick(this.state, dt, intent)
+      if (raw > dt) advanceProduction(this.state, raw - dt)
       this.noteBriefing(intent, beforeSurvey, beforeBuild)
       this.advanceBriefing()
-      this.saveAccum += dt
+      this.saveAccum += raw
       if (this.saveAccum > 5) {
         writeSave(this.state)
         this.saveAccum = 0
@@ -98,6 +100,15 @@ export class Session {
       this.preview.universeSeconds += dt
       this.world.sync(this.preview, null, true, dt)
       return
+    }
+
+    if (this.screen === "chart" && this.chartReturn === "playing" && this.state) {
+      advanceProduction(this.state, raw)
+      this.saveAccum += raw
+      if (this.saveAccum > 5) {
+        writeSave(this.state)
+        this.saveAccum = 0
+      }
     }
 
     const shown = this.state ?? this.preview
@@ -183,8 +194,14 @@ export class Session {
       case "continue": {
         const loaded = loadSave()
         if (!loaded) return
+        const away = loaded.savedAt ? Math.max(0, (Date.now() - loaded.savedAt) / 1000) : 0
+        advanceProduction(loaded, away)
         this.state = loaded
+        this.fitDraft = copyDesign(loaded.fitting)
+        this.desk = null
         this.seenStep = -1
+        this.saveAccum = 0
+        writeSave(this.state)
         this.screen = "playing"
         this.world.setUniverse(this.state)
         this.shell.showPlay()

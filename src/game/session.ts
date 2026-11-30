@@ -4,7 +4,9 @@ import { POINT_FRIGATE } from "../sim/content/examples"
 import { ATTRIBUTE_KEYS, compileRace, raceById } from "../sim/content/races"
 import type { RaceDraft } from "../sim/content/races"
 import { normalizeAllocation } from "../sim/colony/economy"
+import { releaseContact } from "../sim/combat/encounter"
 import { setStance } from "../sim/diplomacy/relations"
+import { orderFleetForStance } from "../sim/empire/strategic"
 import { TECH_FIELDS, type AttributeKey, type ShipDesignDraft, type Stance } from "../sim/domain"
 import { createUniverse } from "../sim/generate"
 import { selectProject } from "../sim/research/engine"
@@ -417,6 +419,12 @@ export class Session {
       const [, empireId, stance] = action.split(":")
       if (!empireId || !isStance(stance)) return
       state.relations = setStance(setStance(state.relations, "player", empireId, stance), empireId, "player", stance)
+      if (!state.tutorialDone) return
+      const empire = state.empires.find((entry) => entry.id === empireId)
+      if (!empire) return
+      orderFleetForStance(empire, stance, state.currentSystemId)
+      if (stance === "war") return
+      for (const fleet of empire.fleets) releaseContact(state, fleet.id)
     }
   }
 

@@ -62,6 +62,13 @@ function endFight(state: UniverseState): void {
   clearShips(state)
 }
 
+export function releaseContact(state: UniverseState, fleetId: string): void {
+  const fight = fights.get(state)
+  if (fight?.fleetId === fleetId) endFight(state)
+  if (!state.ships.some((ship) => ship.id.startsWith(`fleet-${fleetId}-`))) return
+  state.ships = state.ships.filter((ship) => !ship.id.startsWith(`fleet-${fleetId}-`))
+}
+
 function ensureSquadron(state: UniverseState, empire: Empire, fleet: Fleet, killed: readonly string[]): DesignStats {
   const design = designFor(empire)
   const race = raceById(empire.raceId)

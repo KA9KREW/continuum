@@ -1,4 +1,4 @@
-import type { ColonySheet, Empire, Fleet, RaceProfile, Relation } from "../domain"
+import type { ColonySheet, Empire, Fleet, RaceProfile, Relation, Stance } from "../domain"
 import { raceById } from "../content/races"
 import { stepColony } from "../colony/economy"
 import { desireWar, driftRelations, setStance } from "../diplomacy/relations"
@@ -100,13 +100,43 @@ function hostileHome(empire: Empire, others: readonly Empire[], relations: reado
   return null
 }
 
+function stanceWithPlayer(empire: Empire, relations: readonly Relation[]): Stance | null {
+  const standing = relations.find((entry) => (entry.from === empire.id && entry.to === "player") || (entry.from === "player" && entry.to === empire.id))
+  return standing?.stance ?? null
+}
+
+/** Standings war sends the neighbor in. Every other stance recalls the fleet home. */
+export function orderFleetForStance(empire: Empire, stance: Stance, currentSystemId: string): void {
+  if (empire.isPlayer) return
+  const home = homeOf(empire)
+  for (const fleet of empire.fleets) {
+    if (stance === "war") {
+      fleet.order = "raid"
+      fleet.targetSystemId = currentSystemId
+      fleet.systemId = currentSystemId
+      fleet.elapsed = 0
+      continue
+    }
+    fleet.order = "defend"
+    fleet.targetSystemId = null
+    fleet.elapsed = 0
+    if (home) fleet.systemId = home
+  }
+}
+
 function stepFleet(empire: Empire, others: readonly Empire[], relations: readonly Relation[], dtSeconds: number, events: string[]): void {
   if (empire.isPlayer) return
   const home = homeOf(empire)
   if (!home) return
+  const treaty = stanceWithPlayer(empire, relations)
+  const recalled = treaty != null && treaty !== "war"
   for (const fleet of empire.fleets) {
+    if (fleet.order === "raid" || fleet.order === "invade" || fleet.order === "patrol") {
+      sail(fleet, dtSeconds, empire.name, events)
+      continue
+    }
     const restless = empire.personality === "warlord" || empire.personality === "erratic"
-    if (!restless) {
+    if (recalled || !restless) {
       fleet.order = "defend"
       fleet.targetSystemId = null
       fleet.elapsed = 0

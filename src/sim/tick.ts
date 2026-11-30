@@ -75,6 +75,10 @@ function autopilot(state: UniverseState, ship: ShipState, dt: number): void {
       target = body
     }
   }
+  if (state.tutorialDone) {
+    const selected = findBody(state, state.selectedId)
+    if (selected?.surveyed && (isColonySite(selected.kind) || selected.kind === "asteroid-belt")) target = selected
+  }
   const position = bodyPosition(target, state.universeSeconds)
   steerToward(ship, position.x, position.z, dt, target.radius + 14)
   integrate(ship, dt)

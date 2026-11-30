@@ -1,7 +1,8 @@
+import { BODY_LABEL, isColonySite } from "./catalog"
 import type { ColonyEconomy } from "./domain"
 import { relationBetween } from "./diplomacy/relations"
 import { JUMP_PADDING, SURVEY_PADDING, YARD_PADDING, distance, gatesFor, inRange, playerShip } from "./space"
-import type { UniverseState } from "./types"
+import type { BodyState, UniverseState } from "./types"
 
 function bodyOf(state: UniverseState, colony: ColonyEconomy) {
   if (state.currentSystemId === colony.systemId) {
@@ -22,6 +23,24 @@ function describeColony(state: UniverseState, colony: ColonyEconomy) {
     habitat: body?.colony ? String(Math.max(0, Math.round(body.colony.habitatHp))) : "—",
     battery: armed ? "missile base" : "no battery"
   }
+}
+
+function colonyRecord(state: UniverseState, systemId: string, body: BodyState): boolean {
+  if (body.colony) return true
+  return state.empires.some((empire) => empire.colonies.some((colony) => colony.systemId === systemId && colony.bodyId === body.id))
+}
+
+/** Colony-site worlds with no colony record. Unsuitable kinds stay off; settled colonies stay on the other list. */
+export function chartUnsettledSites(state: UniverseState): { id: string; name: string; system: string; kind: string }[] {
+  const sites: { id: string; name: string; system: string; kind: string }[] = []
+  for (const system of state.catalog) {
+    for (const stored of system.bodies) {
+      const body = state.currentSystemId === system.id ? state.bodies.find((entry) => entry.id === stored.id) ?? stored : stored
+      if (!isColonySite(body.kind) || colonyRecord(state, system.id, body)) continue
+      sites.push({ id: body.id, name: body.name, system: system.name, kind: BODY_LABEL[body.kind] })
+    }
+  }
+  return sites
 }
 
 /** One row per settled colony, read from the empire records. Unsettled worlds are omitted. */

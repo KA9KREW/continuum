@@ -126,12 +126,12 @@ function colonyPage(state: UniverseState): string {
   const ship = deriveDesign(state.fitting, state.research.known)
   const bases = colony.buildings.find((entry) => entry.id === "missile-base")?.count ?? 0
   const garrison = homeBody(state).colony?.garrison ?? 0
-  const armed = bases > 0 || garrison > 0
+  const armed = bases > 0 ? "armed" : garrison > 0 ? "garrison" : "not armed"
   return `
     <div class="kicker">Colony</div>
     <h2>${esc(colony.bodyId)}</h2>
     <p>Pop ${colony.population.toFixed(1)} / ${colony.maxPopulation.toFixed(1)}. Food ${colony.stockpile.food.toFixed(1)}. Industry ${colony.stockpile.industry.toFixed(1)}. Research ${colony.stockpile.research.toFixed(1)}. Pollution ${colony.pollution.toFixed(1)}. Morale ${colony.morale.toFixed(2)}.</p>
-    <p>Battery ${armed ? "armed" : "not armed"}.</p>
+    <p>Battery ${armed}.</p>
     <p>Jobs finish from the industry stockpile on that same clock, including while you are away from the helm. The pause menu still holds this starter.</p>
     <p>Allocation food ${Math.round(alloc.food * 100)}% · industry ${Math.round(alloc.industry * 100)}% · research ${Math.round(alloc.research * 100)}%.</p>
     <div class="actions">

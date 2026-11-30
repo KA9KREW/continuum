@@ -416,7 +416,10 @@ export function stepLocalFight(state: UniverseState, dt: number, playerFiring: b
     batteryShip.x = batteryAnchor.x
     batteryShip.z = batteryAnchor.z
     batteryShip.speed = 0
-    if (!batteryShip.alive && current) current.batteryDown = true
+    if (!batteryShip.alive && current && !current.batteryDown) {
+      current.batteryDown = true
+      persistBatteryLoss(state)
+    }
   }
   const gone: string[] = []
   for (const battleShip of battle.ships) {
@@ -452,6 +455,21 @@ export function stepLocalFight(state: UniverseState, dt: number, playerFiring: b
     return
   }
   if (player.hp <= 0) fights.delete(state)
+}
+
+function persistBatteryLoss(state: UniverseState): void {
+  const colony = state.empires.find((entry) => entry.isPlayer)?.colonies.find((entry) => entry.systemId === state.currentSystemId)
+  if (!colony) return
+  const base = colony.buildings.find((entry) => entry.id === "missile-base")
+  if (base && base.count > 0) {
+    colony.buildings = colony.buildings.filter((entry) => entry.id !== "missile-base")
+    return
+  }
+  for (const system of state.catalog) {
+    if (system.id !== state.currentSystemId) continue
+    const body = system.bodies.find((entry) => entry.id === state.homeBodyId)
+    if (body?.colony) body.colony.garrison = 0
+  }
 }
 
 /** The home colony's battery, if this fight is in the home system and the battery is still up. */

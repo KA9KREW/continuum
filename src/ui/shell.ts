@@ -34,7 +34,20 @@ export class Shell {
       if (!(target instanceof Element)) return
       const button = target.closest("button[data-action]")
       if (!(button instanceof HTMLButtonElement)) return
-      this.onAction(button.dataset.action ?? "")
+      const action = button.dataset.action ?? ""
+      if (action === "boot-archive") {
+        this.root.querySelector<HTMLInputElement>("#archive-file")?.click()
+        return
+      }
+      this.onAction(action)
+    })
+    this.root.addEventListener("change", (event) => {
+      const target = event.target
+      if (!(target instanceof HTMLInputElement) || target.id !== "archive-file") return
+      const file = target.files?.[0]
+      target.value = ""
+      if (!file) return
+      void file.text().then((text) => this.onAction(`archive:${text}`))
     })
     this.root.addEventListener("input", (event) => {
       const target = event.target
@@ -78,6 +91,8 @@ export class Shell {
           <button data-action="begin-briefing" type="button">Begin with briefing</button>
           <button data-action="begin-free" type="button">Launch without briefing</button>
           <button data-action="continue" type="button" ${canContinue ? "" : "disabled"}>Continue saved expedition</button>
+          <button data-action="boot-archive" type="button">Boot archive</button>
+          <input id="archive-file" type="file" accept="application/json,.json" hidden />
           <button data-action="chart" type="button">Star chart</button>
         </div>
         <div class="confirm" ${confirming ? "" : "hidden"}>
@@ -175,6 +190,7 @@ export class Shell {
           <button data-action="resume" type="button">Resume</button>
           <button data-action="replay" type="button">Replay briefing</button>
           <button data-action="chart" type="button">Star chart</button>
+          <button data-action="write-archive" type="button">Write archive</button>
           <button data-action="quit" type="button">Save and return to menu</button>
         </div>
       </section>`

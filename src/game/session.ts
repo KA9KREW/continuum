@@ -1,3 +1,4 @@
+import { bootArchive, parseArchive, takeArchive } from "../sim/archive"
 import { advanceProduction } from "../sim/away"
 import { BUILDINGS } from "../sim/content/buildings"
 import { POINT_FRIGATE } from "../sim/content/examples"
@@ -136,6 +137,10 @@ export class Session {
   }
 
   private onAction(action: string): void {
+    if (action.startsWith("archive:")) {
+      this.openArchive(action.slice("archive:".length))
+      return
+    }
     if (action.startsWith("name:")) {
       this.draftName = action.slice(5)
       return
@@ -230,6 +235,9 @@ export class Session {
         this.screen = "playing"
         this.shell.showPlay()
         break
+      case "write-archive":
+        this.downloadArchive()
+        break
       case "quit":
         if (this.state) writeSave(this.state)
         this.enterMenu()
@@ -283,6 +291,33 @@ export class Session {
       default:
         break
     }
+  }
+
+  private downloadArchive(): void {
+    if (!this.state) return
+    const archive = takeArchive(this.state)
+    const blob = new Blob([JSON.stringify(archive)], { type: "application/json" })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement("a")
+    link.href = url
+    link.download = `${archive.seed}-archive.json`
+    link.click()
+    URL.revokeObjectURL(url)
+  }
+
+  private openArchive(raw: string): void {
+    const archive = parseArchive(raw)
+    if (!archive) return
+    const state = bootArchive(archive)
+    this.state = state
+    this.fitDraft = copyDesign(state.fitting)
+    this.desk = null
+    this.seenStep = -1
+    this.armed = false
+    this.saveAccum = 0
+    this.screen = "playing"
+    this.world.setUniverse(state)
+    this.shell.showPlay()
   }
 
   private settleReturn(state: UniverseState): void {

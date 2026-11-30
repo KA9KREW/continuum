@@ -117,6 +117,8 @@ export interface UniverseState {
   relations: Relation[]
   /** Wall-clock milliseconds when the commander left the seat. Null while seated. */
   awaySince: number | null
+  /** An archive boot. Autosave and quit must not touch the live save. */
+  offline?: boolean
 }
 
 export interface Intent {

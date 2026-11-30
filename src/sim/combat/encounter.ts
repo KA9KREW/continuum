@@ -1,5 +1,5 @@
 import { COMPONENTS } from "../content/components"
-import { RAIDER } from "../content/examples"
+import { BELT_CUTTER, RAIDER } from "../content/examples"
 import { hullById } from "../content/hulls"
 import { raceById } from "../content/races"
 import type { ColonyEconomy, Empire, Fleet } from "../domain"
@@ -429,6 +429,118 @@ function withdraw(state: UniverseState, empire: Empire, fleet: Fleet, destroyed:
   endFight(state)
 }
 
+const BELT_FIGHT = "belt"
+
+function beltPirates(state: UniverseState): ShipState[] {
+  return state.ships.filter((ship) => ship.faction === "pirate" && ship.hp > 0 && !isFleetShip(ship.id))
+}
+
+function ensureBeltBattle(state: UniverseState, pirates: readonly ShipState[]): BattleState {
+  const existing = fights.get(state)
+  const wanted = [state.playerShipId, ...pirates.map((ship) => ship.id)].sort()
+  const aliveIds = (existing?.battle.ships.filter((ship) => ship.alive).map((ship) => ship.id) ?? []).sort()
+  const same =
+    existing?.fleetId === BELT_FIGHT &&
+    wanted.length === aliveIds.length &&
+    wanted.every((id, index) => id === aliveIds[index])
+  if (existing && same) return existing.battle
+  const player = playerShip(state)
+  const playerDesign = deriveDesign(state.fitting, state.research.known)
+  const cutter = deriveDesign(BELT_CUTTER, [])
+  const fitted = playerDesign.valid && playerDesign.weapons.length > 0 ? playerDesign : cutter
+  const battle = createBattle(hashString(`${state.seed}:belt:${state.currentSystemId}`), [
+    {
+      id: player.id,
+      name: player.name,
+      empireId: "player",
+      x: player.x,
+      z: player.z,
+      heading: player.heading,
+      design: fitted,
+      shipAttack: state.race.shipAttack,
+      shipDefense: state.race.shipDefense
+    },
+    ...pirates.map((pirate) => ({
+      id: pirate.id,
+      name: pirate.name,
+      empireId: "pirate",
+      x: pirate.x,
+      z: pirate.z,
+      heading: pirate.heading,
+      design: cutter,
+      shipAttack: 1,
+      shipDefense: 1
+    }))
+  ])
+  for (const battleShip of battle.ships) {
+    const world = battleShip.id === player.id ? player : pirates.find((ship) => ship.id === battleShip.id)
+    if (world) adopt(battleShip, world)
+  }
+  fights.set(state, {
+    fleetId: BELT_FIGHT,
+    battle,
+    killed: [],
+    announced: false,
+    mates: [],
+    lostMates: [],
+    batteryDown: false
+  })
+  return battle
+}
+
+/** Belt cutters shoot through the same battle step when no squadron is in system. */
+function stepBelt(state: UniverseState, dt: number, playerFiring: boolean): void {
+  const pirates = beltPirates(state)
+  if (pirates.length === 0) {
+    if (fights.get(state)?.fleetId === BELT_FIGHT) endFight(state)
+    return
+  }
+  const battle = ensureBeltBattle(state, pirates)
+  battle.shieldPlayer = playerShielded(state)
+  const player = playerShip(state)
+  const pose = { x: player.x, z: player.z, heading: player.heading }
+  const piratePoses = new Map(pirates.map((ship) => [ship.id, { x: ship.x, z: ship.z, heading: ship.heading, speed: ship.speed }]))
+  for (const battleShip of battle.ships) {
+    const world = battleShip.id === player.id ? player : pirates.find((ship) => ship.id === battleShip.id)
+    if (!world) continue
+    battleShip.x = world.x
+    battleShip.z = world.z
+    battleShip.heading = world.heading
+  }
+  stepBattle(battle, [{ shipId: player.id, order: playerFiring ? { kind: "attack", targetId: null } : { kind: "hold" } }], dt)
+  const fresh = battle.log.filter((entry) => entry.time >= battle.time - 0.0001)
+  for (const entry of fresh) {
+    if (entry.kind === "hit" || entry.kind === "destroy") pushLog(state, entry.text)
+  }
+  const playerBattle = battle.ships.find((ship) => ship.id === player.id)
+  if (playerBattle) {
+    playerBattle.x = pose.x
+    playerBattle.z = pose.z
+    playerBattle.heading = pose.heading
+    player.hp = Math.max(0, playerBattle.structure)
+    player.shield = Math.max(0, playerBattle.shield)
+    player.armor = Math.max(0, playerBattle.armor)
+  }
+  const dead: string[] = []
+  for (const pirate of pirates) {
+    const battleShip = battle.ships.find((ship) => ship.id === pirate.id)
+    const stored = piratePoses.get(pirate.id)
+    if (stored) {
+      pirate.x = stored.x
+      pirate.z = stored.z
+      pirate.heading = stored.heading
+      pirate.speed = stored.speed
+    }
+    if (!battleShip) continue
+    pirate.hp = Math.max(0, battleShip.structure)
+    pirate.shield = Math.max(0, battleShip.shield)
+    pirate.armor = Math.max(0, battleShip.armor)
+    if (!battleShip.alive) dead.push(pirate.id)
+  }
+  if (dead.length > 0) state.ships = state.ships.filter((ship) => !dead.includes(ship.id))
+  if (battle.outcome || dead.length === pirates.length) endFight(state)
+}
+
 /** One hostile squadron in this system, resolved with the battle step. Other systems are left alone. */
 export function stepLocalFight(state: UniverseState, dt: number, playerFiring: boolean): void {
   if (!state.tutorialDone) {
@@ -438,7 +550,7 @@ export function stepLocalFight(state: UniverseState, dt: number, playerFiring: b
   if (state.view === "yard") return
   const threat = hostile(state)
   if (!threat) {
-    endFight(state)
+    stepBelt(state, dt, playerFiring)
     return
   }
   const fight = fights.get(state)

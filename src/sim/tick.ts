@@ -364,38 +364,6 @@ function pirateThink(state: UniverseState, pirate: ShipState, dt: number): void 
     pirate.speed += (8 - pirate.speed) * Math.min(1, dt)
   }
   integrate(pirate, dt)
-  if (gap < 80 && pirate.cooldown <= 0 && state.view !== "yard") {
-    const shot = resolveShot(pirate, player, deriveDesign(BELT_CUTTER, []), 1, 1)
-    if (shot === "kill") pushLog(state, `${pirate.name} breaks ${player.name}.`)
-    else if (shot === "hit") pushLog(state, `${pirate.name} rakes ${player.name}.`)
-  }
-}
-
-function playerFire(state: UniverseState, dt: number): void {
-  const player = playerShip(state)
-  player.cooldown = Math.max(0, player.cooldown - dt)
-  if (state.view === "yard" || player.cooldown > 0) return
-  const design = deriveDesign(state.fitting, state.research.known)
-  let target: ShipState | null = null
-  let best = Infinity
-  for (const ship of state.ships) {
-    if (ship.faction !== "pirate" || ship.hp <= 0 || isFleetShip(ship.id)) continue
-    const gap = distance(player.x, player.z, ship.x, ship.z)
-    if (gap < best) {
-      target = ship
-      best = gap
-    }
-  }
-  if (!target) return
-  const shot = resolveShot(player, target, design, state.race.shipAttack, state.race.shipDefense)
-  if (shot === "miss") return
-  if (target.hp <= 0) {
-    const killed = target.name
-    state.ships = state.ships.filter((ship) => ship.id !== target!.id)
-    pushLog(state, `${killed} breaks apart.`)
-  } else {
-    pushLog(state, `${player.name} hits ${target.name}.`)
-  }
 }
 
 /** Colony ways on every world. The player ship stays where it is. */
@@ -541,8 +509,7 @@ export function tick(state: UniverseState, dt: number, intent: Intent): void {
   }
 
   stepLocalFight(state, step, intent.fire)
-  if (intent.fire) playerFire(state, step)
-  else playerShip(state).cooldown = Math.max(0, playerShip(state).cooldown - step)
+  if (!intent.fire) playerShip(state).cooldown = Math.max(0, playerShip(state).cooldown - step)
 
   if (playerShip(state).hp <= 0) launchSpareBoat(state)
   commitSystem(state)

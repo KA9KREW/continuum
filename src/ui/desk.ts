@@ -10,6 +10,7 @@ import { TECH_FIELDS, type ResearchState, type ShipDesignDraft } from "../sim/do
 import { normalizeAllocation } from "../sim/colony/economy"
 import { relationBetween } from "../sim/diplomacy/relations"
 import { deriveDesign } from "../sim/ships/design"
+import { ownedColonyLines } from "../sim/chart"
 import { bodyPosition, distance, gatesFor, playerShip } from "../sim/space"
 import type { UniverseState } from "../sim/types"
 
@@ -23,13 +24,13 @@ function known(state: UniverseState, techId: string | null): boolean {
   return techId == null || state.research.known.includes(techId)
 }
 
-export function deskHtml(state: UniverseState, tab: DeskTab, draft: ShipDesignDraft): string {
+export function deskHtml(state: UniverseState, tab: DeskTab, draft: ShipDesignDraft, picked: string | null = null): string {
   if (tab === "race") return racePage(state)
   if (tab === "fit") return fitPage(state, draft)
   if (tab === "research") return researchPage(state)
   if (tab === "colony") return colonyPage(state)
   if (tab === "map") return mapPage(state)
-  return standingsPage(state)
+  return standingsPage(state, picked)
 }
 
 function racePage(state: UniverseState): string {
@@ -245,7 +246,7 @@ function trainingMark(research: ResearchState): string {
   return ` · ${esc(tech.field)} · ${esc(tech.name)}${percent}`
 }
 
-function standingsPage(state: UniverseState): string {
+function standingsPage(state: UniverseState, picked: string | null): string {
   const player = state.empires.find((empire) => empire.isPlayer)
   const yours = player?.colonies.map((colony) => colonyName(state, colony)).join(", ") || "none"
   const rows = state.empires
@@ -259,7 +260,11 @@ function standingsPage(state: UniverseState): string {
       const choices = (["peace", "truce", "trade", "alliance", "war"] as const)
         .map((next) => `<button data-action="stance:${empire.id}:${next}" type="button" class="${stance === next ? "is-on" : ""}">${next}</button>`)
         .join("")
-      return `<article class="swatch"><h3>${esc(empire.name)}</h3><p>${esc(empire.personality)} · ${stance} · ${score}${held ? ` · holds ${esc(held)}` : ""}${studied ? ` · knows ${esc(studied)}` : ""}${trainingMark(empire.research)}</p><div class="actions">${choices}</div></article>`
+      const chosen = picked === empire.id
+      const holdings = chosen
+        ? `<ul>${ownedColonyLines(state, empire.id).map((line) => `<li>${esc(line)}</li>`).join("") || "<li>No colonies</li>"}</ul>`
+        : ""
+      return `<article class="swatch"><h3><button data-action="standings-pick:${empire.id}" type="button" class="${chosen ? "is-on" : ""}">${esc(empire.name)}</button></h3><p>${esc(empire.personality)} · ${stance} · ${score}${held ? ` · holds ${esc(held)}` : ""}${studied ? ` · knows ${esc(studied)}` : ""}${trainingMark(empire.research)}</p>${holdings}<div class="actions">${choices}</div></article>`
     })
     .join("")
   return `

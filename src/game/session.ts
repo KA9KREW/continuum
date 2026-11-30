@@ -38,6 +38,7 @@ export class Session {
   private useCustom = false
   private custom: RaceDraft = customRace()
   private desk: DeskTab | null = null
+  private standingsPick: string | null = null
   private fitDraft: ShipDesignDraft = copyDesign(POINT_FRIGATE)
   private confirming = false
   private pendingTutorial = true
@@ -95,7 +96,7 @@ export class Session {
       const waypoint =
         !this.state.tutorialDone && step?.goal === "survey" ? (nearestUnsurveyed(this.state)?.id ?? null) : null
       this.world.sync(this.state, waypoint, false, dt)
-      this.shell.updatePlay(this.state, briefingView(this.state, this.industryAtStart, this.armed), { tab: this.desk, draft: this.fitDraft })
+      this.shell.updatePlay(this.state, briefingView(this.state, this.industryAtStart, this.armed), { tab: this.desk, draft: this.fitDraft, picked: this.standingsPick })
       return
     }
 
@@ -127,6 +128,7 @@ export class Session {
     this.state = createUniverse(this.draftSeed, this.draftName, tutorial, this.chosenRace())
     this.fitDraft = copyDesign(this.state.fitting)
     this.desk = null
+    this.standingsPick = null
     this.seenStep = -1
     this.armed = false
     this.saveAccum = 0
@@ -162,6 +164,12 @@ export class Session {
     }
     if (action.startsWith("desk:")) {
       this.openDesk(action.slice(5))
+      return
+    }
+    if (action.startsWith("standings-pick:")) {
+      if (this.desk !== "standings") return
+      const id = action.slice("standings-pick:".length)
+      this.standingsPick = this.standingsPick === id ? null : id
       return
     }
     if (this.state && action.startsWith("fit-")) {
@@ -329,6 +337,7 @@ export class Session {
   private leaveSeat(): void {
     if (!this.state || this.screen !== "playing") return
     this.desk = null
+    this.standingsPick = null
     this.state.awaySince = Date.now()
     writeSave(this.state)
     this.screen = "away"
@@ -386,10 +395,12 @@ export class Session {
     if (!this.state || this.screen !== "playing") return
     if (tab === "close" || this.desk === tab) {
       this.desk = null
+      this.standingsPick = null
       return
     }
     if (tab === "race" || tab === "fit" || tab === "research" || tab === "colony" || tab === "map" || tab === "standings") {
       if (tab === "fit") this.fitDraft = copyDesign(this.state.fitting)
+      this.standingsPick = null
       this.desk = tab
     }
   }

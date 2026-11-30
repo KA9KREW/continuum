@@ -259,7 +259,7 @@ export class Shell {
       </div>`
   }
 
-  updatePlay(state: UniverseState, briefing: BriefingView | null, desk: { tab: DeskTab | null; draft: ShipDesignDraft } | null = null): void {
+  updatePlay(state: UniverseState, briefing: BriefingView | null, desk: { tab: DeskTab | null; draft: ShipDesignDraft; picked?: string | null } | null = null): void {
     if (this.screen !== "playing") return
     const where = document.getElementById("where")
     const clock = document.getElementById("clock")
@@ -391,7 +391,7 @@ export class Shell {
     }
   }
 
-  private fillDesk(state: UniverseState, desk: { tab: DeskTab | null; draft: ShipDesignDraft } | null): void {
+  private fillDesk(state: UniverseState, desk: { tab: DeskTab | null; draft: ShipDesignDraft; picked?: string | null } | null): void {
     const node = document.getElementById("desk")
     if (!(node instanceof HTMLElement)) return
     if (!desk?.tab) {
@@ -400,7 +400,7 @@ export class Shell {
       return
     }
     node.hidden = false
-    node.innerHTML = deskHtml(state, desk.tab, desk.draft)
+    node.innerHTML = deskHtml(state, desk.tab, desk.draft, desk.picked ?? null)
   }
 
   private fillBriefing(view: BriefingView | null): void {
